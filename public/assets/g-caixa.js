@@ -133,4 +133,64 @@
         botoes: [{ txt: 'Copiar', fn: () => { G.copiar($('#avTxt').value); return false; } }, { txt: 'Abrir WhatsApp', cls: 'btn-ok', fn: () => { window.open(LX.linkWhats(foneCli(p), $('#avTxt').value), '_blank'); } }] });
     } catch (e) { G.toast(e.message, 'er'); }
   };
+
+  /* ======================= MAQUININHA (Point) E TAP NO CELULAR ======================= */
+  const ST_POINT = { created: 'Enviando para a maquininha…', at_terminal: 'Na maquininha — a cliente pode pagar', processed: 'Pago ✓', canceled: 'Cobrança cancelada', cancelando: 'Cancelando…', expired: 'Cobrança expirou (15 min)', failed: 'Pagamento recusado na maquininha', refunded: 'Pagamento estornado', action_required: 'A maquininha pediu uma ação — confira a tela dela' };
+  G.temMaquininha = () => G.nuvem() && !!(LX.config.pagamento.point && LX.config.pagamento.point.terminal);
+  G.cobrarPoint = async (pedidoId, metodo) => {
+    const p = LX.achar('pedidos', pedidoId); if (!p) return;
+    let vivo = true; let tm = 0;
+    const fim = () => { vivo = false; clearTimeout(tm); };
+    G.modal({ titulo: 'Cobrar na maquininha', tam: 'p', html: `<div style="text-align:center;padding:6px 0"><div style="font-size:46px">💳</div><div class="total-g" style="margin:6px 0">${brl(p.total)}</div><p style="color:var(--suave);font-size:13px">Venda #${p.numero} · ${esc(LX.METODOS[metodo || p.pagamento.metodo] || '')}</p><p id="ptSt" style="font-weight:700;margin-top:12px">Enviando para a maquininha…</p><p style="font-size:12.5px;color:var(--suave);margin-top:6px">A cobrança aparece sozinha na maquininha. Assim que a cliente pagar, a venda é aprovada aqui.</p></div>`,
+      botoes: [{ txt: 'Cancelar cobrança', fn: async () => { fim(); try { await Nuvem.api('point.cancelar', { id: pedidoId }); G.toast('Cobrança cancelada'); } catch (e) { G.toast(e.message, 'er'); } } }, { txt: 'Fechar (continua na maquininha)', cls: 'btn-s', fn: () => { fim(); } }] });
+    const st = (t, cor) => { const el = document.getElementById('ptSt'); if (el) { el.textContent = t; el.style.color = cor || ''; } };
+    try { await Nuvem.api('point.cobrar', { id: pedidoId, metodo }); st(ST_POINT.at_terminal); }
+    catch (e) { st(e.message, 'var(--erro)'); return; }
+    const t0 = Date.now();
+    const checar = async () => {
+      if (!vivo || !document.getElementById('ptSt')) return;
+      try {
+        const r = await Nuvem.api('point.status', { id: pedidoId });
+        if (r.pago) { st('Pago ✓', 'var(--ok)'); G.toast('Venda #' + p.numero + ' paga na maquininha'); setTimeout(() => { if (document.getElementById('ptSt')) G.fecharModal(); }, 1400); return; }
+        if (['canceled', 'expired', 'failed', 'refunded'].includes(r.status)) { st(ST_POINT[r.status], 'var(--erro)'); return; }
+        st(ST_POINT[r.status] || ST_POINT.at_terminal);
+      } catch (e) { /* tenta de novo */ }
+      if (Date.now() - t0 < 16 * 60000) tm = setTimeout(checar, 3000);
+    };
+    tm = setTimeout(checar, 3000);
+  };
+  G.cobrarTap = (pedidoId) => {
+    const p = LX.achar('pedidos', pedidoId); if (!p) return;
+    G.modal({ titulo: 'Cobrar por aproximação no celular', tam: 'p', html: `<div style="text-align:center"><div style="font-size:42px">📱</div><div class="total-g" style="margin:6px 0">${brl(p.total)}</div><p style="color:var(--suave);font-size:13px">Venda #${p.numero}</p></div>
+      <ol style="font-size:14px;line-height:1.7;padding-left:20px;margin:12px 0"><li>Abra o app <b>Mercado Pago</b> (conta da loja).</li><li>Toque em <b>Cobrar</b> → <b>Point Tap</b>.</li><li>Digite <b>${brl(p.total)}</b> e peça para a cliente aproximar o cartão ou o celular.</li><li>Depois de aprovado, toque em <b>Já recebi</b> aqui embaixo.</li></ol>
+      <p id="tpSt" style="font-size:13px;color:var(--suave)">O sistema procura o pagamento desse valor na conta Mercado Pago e aprova a venda com a taxa real.</p>`,
+      botoes: [{ txt: 'Fechar', cls: 'btn-s' }, { txt: 'Já recebi — confirmar', cls: 'btn-ok', fn: () => { confirmarTap(pedidoId, 0); return false; } }] });
+  };
+  async function confirmarTap(pedidoId, tentativa) {
+    const st = document.getElementById('tpSt'); if (!st) return;
+    st.style.color = ''; st.textContent = 'Procurando o pagamento no Mercado Pago…';
+    try {
+      const r = await Nuvem.api('mp.localizar', { id: pedidoId });
+      if (r.pago) { st.style.color = 'var(--ok)'; st.textContent = 'Pagamento encontrado ✓ venda aprovada'; G.toast('Venda paga por aproximação'); setTimeout(() => { if (document.getElementById('tpSt')) G.fecharModal(); }, 1400); return; }
+      if (tentativa < 4) { st.textContent = 'Ainda não apareceu… tentando de novo'; return setTimeout(() => confirmarTap(pedidoId, tentativa + 1), 4000); }
+      st.style.color = 'var(--erro)'; st.innerHTML = 'Não encontrei um pagamento aprovado de ' + brl(LX.achar('pedidos', pedidoId).total) + ' depois desta venda. Confira no app se foi aprovado. Se recebeu de outra forma, use "Registrar pagamento" na venda.';
+    } catch (e) { st.style.color = 'var(--erro)'; st.textContent = e.message; }
+  }
+
+  /* configuração da maquininha (Configurações → Pagamentos) */
+  G.cfgMaquininha = async (box) => {
+    const p = LX.config.pagamento; p.point = p.point || {};
+    if (!G.nuvem()) { box.innerHTML = '<p style="font-size:13px;color:var(--suave)">A maquininha integrada funciona com o sistema publicado na nuvem.</p>'; return; }
+    box.innerHTML = '<p style="font-size:13px;color:var(--suave)">Buscando maquininhas na conta Mercado Pago…</p>';
+    let ts = [];
+    try { ts = (await Nuvem.api('point.terminais', {})).terminais; } catch (e) { box.innerHTML = `<p style="color:var(--erro);font-size:13px">${esc(e.message)}</p>`; return; }
+    if (!ts.length) { box.innerHTML = '<p style="font-size:13.5px">Nenhuma maquininha encontrada nesta conta. Confira se ela foi vinculada pelo app Mercado Pago a uma <b>loja e caixa</b> (Seu negócio → Lojas e caixas).</p><button type="button" class="btn btn-s btn-sm" id="mqRe">Buscar de novo</button>'; $('#mqRe').onclick = () => G.cfgMaquininha(box); return; }
+    if (!p.point.terminal && ts.length === 1) p.point.terminal = ts[0].id;
+    box.innerHTML = `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Usar</th><th>Maquininha</th><th>Modo</th><th></th></tr></thead><tbody>${ts.map((t) => `<tr><td><input type="radio" name="mqTerm" value="${esc(t.id)}" ${p.point.terminal === t.id ? 'checked' : ''}></td><td><b>${esc(t.id.split('__')[0].replace(/_/g, ' '))}</b><br><small style="color:var(--suave)">Série final ${esc(t.id.slice(-6))}${t.caixa ? ' · caixa ' + esc(t.caixa) : ''}</small></td><td>${t.modo === 'PDV' ? G.st('PDV (integrada)', 'ok') : G.st(t.modo || '—', 'al')}</td><td>${t.modo !== 'PDV' ? `<button type="button" class="btn btn-p btn-sm" data-pdv="${esc(t.id)}">Ativar modo PDV</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+      <label class="check" style="margin-top:10px"><input type="checkbox" id="mqImp" ${p.point.imprimir ? 'checked' : ''}> Imprimir comprovante da loja na maquininha</label>
+      <p style="font-size:12px;color:var(--suave);margin-top:8px">Em modo PDV a maquininha recebe a cobrança sozinha quando a venda é feita no sistema (inclusive pelo celular). Depois de ativar, <b>reinicie a maquininha</b> e confira em Mais opções → Configurações → Modo de vinculação = Ponto de Venda (PDV).</p>`;
+    $$('[name=mqTerm]', box).forEach((r) => r.onchange = () => { p.point.terminal = r.value; LX.salvar(); G.toast('Maquininha padrão escolhida'); });
+    $('#mqImp').onchange = (e) => { p.point.imprimir = e.target.checked; LX.salvar(); };
+    $$('[data-pdv]', box).forEach((b) => b.onclick = async () => { if (!(await G.confirmar('Ativar o modo PDV nesta maquininha? Ela passa a receber as cobranças do sistema. Depois reinicie a maquininha.', 'Ativar'))) return; b.disabled = true; try { await Nuvem.api('point.modo', { id: b.dataset.pdv, modo: 'PDV' }); p.point.terminal = p.point.terminal || b.dataset.pdv; LX.salvar(); G.toast('Modo PDV ativado — reinicie a maquininha'); G.cfgMaquininha(box); } catch (e) { G.toast(e.message, 'er'); b.disabled = false; } });
+  };
 })();

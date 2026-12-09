@@ -4,7 +4,7 @@
    Mercado Pago (nunca confia no corpo da notificação) e atualiza o pedido.
    =================================================================== */
 import crypto from 'node:crypto';
-import { env, json, mp, mpAtivo, aprovarPagamento, cancelarNoServidor, fb, dadosDe } from '../lib/servidor.mjs';
+import { env, json, mp, mpAtivo, aprovarPagamento, cancelarNoServidor, sincronizarOrder, fb, dadosDe } from '../lib/servidor.mjs';
 
 function assinaturaValida(req, dataId) {
   const segredo = env('MP_WEBHOOK_SECRET'); if (!segredo) return false;
@@ -24,9 +24,13 @@ export default async (req) => {
   try { corpo = JSON.parse((await req.text()) || '{}'); } catch (e) { /* */ }
   const tipo = url.searchParams.get('type') || url.searchParams.get('topic') || corpo.type || corpo.topic || '';
   const dataId = url.searchParams.get('data.id') || (corpo.data && corpo.data.id) || url.searchParams.get('id') || '';
-  if (tipo && tipo !== 'payment') return json({ ok: true, ignorado: tipo });
+  if (tipo && tipo !== 'payment' && tipo !== 'order') return json({ ok: true, ignorado: tipo });
   if (!dataId) return json({ ok: true });
   if (!assinaturaValida(req, dataId)) { console.warn('[webhook] assinatura inválida', dataId); return json({ erro: 'assinatura inválida' }, 401); }
+  if (tipo === 'order') {
+    try { const o = await mp('GET', '/v1/orders/' + encodeURIComponent(dataId)); if (o.type === 'point') await sincronizarOrder(o); return json({ ok: true }); }
+    catch (e) { console.error('[webhook order]', e); return json({ erro: 'falha temporária' }, 500); }
+  }
   try {
     const pay = await mp('GET', '/v1/payments/' + encodeURIComponent(dataId));
     const pedidoId = String(pay.external_reference || ''); if (!/^pd_[a-z0-9]+$/i.test(pedidoId)) return json({ ok: true, ignorado: 'sem pedido' });

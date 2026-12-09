@@ -76,10 +76,10 @@ export function iguais(a, b) { const x = Buffer.from(String(a)); const y = Buffe
 
 /* ---------- Mercado Pago ---------- */
 export const mpAtivo = () => !!env('MP_ACCESS_TOKEN');
-export async function mp(metodo, caminho, corpo, idem) {
+export async function mp(metodo, caminho, corpo, idem, extra) {
   const r = await fetch('https://api.mercadopago.com' + caminho, {
     method: metodo,
-    headers: Object.assign({ Authorization: 'Bearer ' + env('MP_ACCESS_TOKEN'), 'Content-Type': 'application/json' }, idem ? { 'X-Idempotency-Key': idem } : {}),
+    headers: Object.assign({ Authorization: 'Bearer ' + env('MP_ACCESS_TOKEN'), 'Content-Type': 'application/json' }, idem ? { 'X-Idempotency-Key': idem } : {}, extra || {}),
     body: corpo ? JSON.stringify(corpo) : undefined
   });
   const j = await r.json().catch(() => ({}));
@@ -145,4 +145,25 @@ export async function clienteDaConta(req, obrigatorio = true) {
   const c = lista(await fs.collection('clientes').where('uid', '==', dec.uid).limit(1).get())[0] || null;
   if (!c && obrigatorio) throw falha('Complete seu cadastro para continuar.', 428);
   return { dec, cliente: c };
+}
+
+/* ---------- Maquininha Point (API de Orders): confere a order no Mercado Pago e aprova a venda ---------- */
+const TIPO_POINT = { credit_card: 'credit_card', debit_card: 'debit_card', qr: 'bank_transfer', prepaid_card: 'debit_card' };
+export async function sincronizarOrder(order) {
+  const { fs } = fb();
+  const pedidoId = String((order && order.external_reference) || ''); if (!/^pd_[a-z0-9]+$/i.test(pedidoId)) return { ignorado: 'sem pedido' };
+  const ref = fs.doc('pedidos/' + pedidoId); const p = dadosDe(await ref.get()); if (!p) return { ignorado: 'pedido inexistente' };
+  const pg = ((order.transactions && order.transactions.payments) || [])[0] || {};
+  const atual = (p.pagamento && p.pagamento.point) || {};
+  if (atual.orderId && atual.orderId !== order.id && p.pagamento.status !== 'aprovado' && order.status !== 'processed') return { status: order.status, pago: false, antiga: true };
+  await ref.update({ 'pagamento.point': Object.assign({}, atual, { orderId: order.id, status: order.status, detalhe: order.status_detail || pg.status_detail || '', atualizadoEm: LX.agoraISO() }) });
+  if (order.status !== 'processed' || !['processed', 'accredited', 'approved'].includes(String(pg.status || pg.status_detail || 'processed'))) return { status: order.status, detalhe: order.status_detail || '', pago: p.pagamento.status === 'aprovado' };
+  const valor = Number(pg.paid_amount || pg.amount || order.total_paid_amount || 0);
+  if (Math.abs(valor - Number(p.total)) > 0.01) { console.error('[point] valor divergente', pedidoId, valor, p.total); return { status: order.status, pago: false, alerta: 'valor divergente' }; }
+  let pay = null;
+  const refPg = String(pg.reference_id || '');
+  if (/^\d{6,}$/.test(refPg)) { try { pay = await mp('GET', '/v1/payments/' + refPg); } catch (e) { pay = null; } }
+  if (!pay) { const pm = pg.payment_method || {}; pay = { id: refPg || pg.id || order.id, installments: Number(pm.installments) || 1, payment_type_id: TIPO_POINT[pm.type] || 'credit_card', payment_method_id: pm.id || '' }; }
+  await aprovarPagamento(pedidoId, pay);
+  return { status: 'processed', pago: true };
 }

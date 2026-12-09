@@ -593,7 +593,7 @@
     return o;
   }
   function configPublica(c) {
-    const r = clone(c); delete r.social; delete r.mei; delete r.fiscal; if (r.ia) r.ia = { vora: c.ia.vora !== false }; if (r.pagamento) { delete r.pagamento.taxas; } if (r.regras) r.regras = { garantiaDias: c.regras.garantiaDias, estoqueMinimo: c.regras.estoqueMinimo };
+    const r = clone(c); delete r.social; delete r.mei; delete r.fiscal; if (r.ia) r.ia = { vora: c.ia.vora !== false }; if (r.pagamento) { delete r.pagamento.taxas; delete r.pagamento.point; } if (r.regras) r.regras = { garantiaDias: c.regras.garantiaDias, estoqueMinimo: c.regras.estoqueMinimo };
     return r;
   }
   global.LX = {

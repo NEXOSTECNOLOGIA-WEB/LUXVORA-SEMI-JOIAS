@@ -8,7 +8,7 @@ import { getStore } from '@netlify/blobs';
 import crypto from 'node:crypto';
 import { fazerBackup } from '../lib/backup.mjs';
 import { conciliarPeriodo } from '../lib/conciliacao.mjs';
-import { LX, env, fb, falha, json, foto, gravarDiff, dadosDe, lista, equipe, iguais, mp, mpAtivo, aprovarPagamento, cancelarNoServidor, DOMINIO_EMAIL, tokenConta, clienteDaConta, COLS } from '../lib/servidor.mjs';
+import { LX, env, fb, falha, json, foto, gravarDiff, dadosDe, lista, equipe, iguais, mp, mpAtivo, aprovarPagamento, cancelarNoServidor, sincronizarOrder, DOMINIO_EMAIL, tokenConta, clienteDaConta, COLS } from '../lib/servidor.mjs';
 
 /* ---------- validação ---------- */
 const txt = (v, min, max, nome) => { const s = String(v == null ? '' : v).trim(); if (s.length < min || s.length > max) throw falha(`${nome} inválido.`); return s; };
@@ -298,6 +298,78 @@ const ACOES = {
     const r = await conciliarPeriodo(de, ate);
     await auditar(fs, eu.nome, 'Conciliação Mercado Pago', `${de} a ${ate} · ${r.linhas.length} pagamentos · ${r.corrigidos} corrigido(s)`);
     return r;
+  },
+
+  /* ================= MAQUININHA (Mercado Pago Point) e TAP NO CELULAR ================= */
+  async 'point.terminais'(b, req) {
+    await equipe(req, ['config', 'pdv', 'pedidos']); if (!mpAtivo()) throw falha('Mercado Pago não está ligado (sem MP_ACCESS_TOKEN).', 400);
+    const r = await mp('GET', '/terminals/v1/list?limit=50&offset=0');
+    return { terminais: ((r.data && r.data.terminals) || r.terminals || []).map((t) => ({ id: t.id, modo: t.operating_mode || '', posId: String(t.pos_id || ''), lojaId: String(t.store_id || ''), caixa: t.external_pos_id || '' })) };
+  },
+  async 'point.modo'(b, req) {
+    const eu = await equipe(req, ['config']); if (!mpAtivo()) throw falha('Mercado Pago não está ligado.', 400);
+    const id = String(b.id || ''); if (!/^[A-Za-z0-9_\-]{6,80}$/.test(id)) throw falha('Maquininha inválida.');
+    const modo = b.modo === 'STANDALONE' ? 'STANDALONE' : 'PDV';
+    await mp('PATCH', '/terminals/v1/setup', { terminals: [{ id, operating_mode: modo }] });
+    await auditar(fb().fs, eu.nome, 'Maquininha', `final ${id.slice(-6)} → modo ${modo}`);
+    return { ok: true, modo };
+  },
+  async 'point.cobrar'(b, req) {
+    const eu = await equipe(req, ['pdv', 'pedidos']); const { fs } = fb();
+    if (!mpAtivo()) throw falha('A maquininha funciona com o Mercado Pago ligado (MP_ACCESS_TOKEN).', 400);
+    const id = idSeguro(b.id, 'pd_'); const p = dadosDe(await fs.doc('pedidos/' + id).get());
+    if (!p) throw falha('Venda não encontrada.', 404);
+    if (p.status === 'cancelado') throw falha('Esta venda foi cancelada.');
+    if (p.pagamento.status === 'aprovado') throw falha('Esta venda já está paga.');
+    const cfg = dadosDe(await fs.doc('sistema/config').get()) || {}; const pt = (cfg.pagamento && cfg.pagamento.point) || {};
+    const terminal = String(b.terminal || pt.terminal || ''); if (!/^[A-Za-z0-9_\-]{6,80}$/.test(terminal)) throw falha('Escolha a maquininha em Configurações → Pagamentos.');
+    const ant = p.pagamento.point;
+    if (ant && ant.orderId && ['created', 'at_terminal'].includes(ant.status)) { try { await mp('POST', '/v1/orders/' + encodeURIComponent(ant.orderId) + '/cancel', null, crypto.randomUUID(), { 'x-allow-cancelable-status': 'at_terminal' }); } catch (e) { /* já expirou ou foi paga */ } }
+    const metodo = ['credito', 'debito', 'pix'].includes(b.metodo) ? b.metodo : (['credito', 'debito', 'pix'].includes(p.pagamento.metodo) ? p.pagamento.metodo : 'credito');
+    const corpo = { type: 'point', external_reference: p.id, expiration_time: 'PT15M', description: `${(cfg.marca && cfg.marca.nome) || 'LUXVORA'} venda ${p.numero}`.slice(0, 150),
+      transactions: { payments: [{ amount: Number(p.total).toFixed(2) }] },
+      config: { point: { terminal_id: terminal, print_on_terminal: pt.imprimir ? 'seller_ticket' : 'no_ticket' }, payment_method: { default_type: metodo === 'debito' ? 'debit_card' : metodo === 'pix' ? 'qr' : 'credit_card' } } };
+    const o = await mp('POST', '/v1/orders', corpo, crypto.randomUUID());
+    await fs.doc('pedidos/' + id).update({ 'pagamento.point': { orderId: o.id, terminal, status: o.status || 'created', metodo, criadoEm: LX.agoraISO(), por: eu.nome } });
+    await auditar(fs, eu.nome, 'Cobrança enviada à maquininha', `#${p.numero} · ${LX.brl(p.total)}`);
+    return { ok: true, orderId: o.id, status: o.status || 'created' };
+  },
+  async 'point.status'(b, req) {
+    await equipe(req, ['pdv', 'pedidos']); const { fs } = fb();
+    const id = idSeguro(b.id, 'pd_'); const p = dadosDe(await fs.doc('pedidos/' + id).get()); if (!p) throw falha('Venda não encontrada.', 404);
+    if (p.pagamento.status === 'aprovado') return { status: 'processed', pago: true };
+    const ord = p.pagamento.point && p.pagamento.point.orderId; if (!ord) return { status: 'sem_cobranca', pago: false };
+    const o = await mp('GET', '/v1/orders/' + encodeURIComponent(ord));
+    return sincronizarOrder(o);
+  },
+  async 'point.cancelar'(b, req) {
+    const eu = await equipe(req, ['pdv', 'pedidos']); const { fs } = fb();
+    const id = idSeguro(b.id, 'pd_'); const p = dadosDe(await fs.doc('pedidos/' + id).get()); if (!p) throw falha('Venda não encontrada.', 404);
+    const ord = p.pagamento.point && p.pagamento.point.orderId; if (!ord) return { ok: true };
+    try { await mp('POST', '/v1/orders/' + encodeURIComponent(ord) + '/cancel', null, crypto.randomUUID(), { 'x-allow-cancelable-status': 'at_terminal' }); }
+    catch (e) { throw falha('Não consegui cancelar — se a cliente já está pagando, cancele na própria maquininha.'); }
+    await fs.doc('pedidos/' + id).update({ 'pagamento.point.status': 'cancelando' });
+    await auditar(fs, eu.nome, 'Cobrança da maquininha cancelada', '#' + p.numero);
+    return { ok: true };
+  },
+  /* Tap (aproximação no celular pelo app do Mercado Pago): acha o pagamento aprovado com o mesmo valor feito depois da venda */
+  async 'mp.localizar'(b, req) {
+    const eu = await equipe(req, ['pdv', 'pedidos']); const { fs } = fb();
+    if (!mpAtivo()) throw falha('Mercado Pago não está ligado (sem MP_ACCESS_TOKEN).', 400);
+    const id = idSeguro(b.id, 'pd_'); const p = dadosDe(await fs.doc('pedidos/' + id).get()); if (!p) throw falha('Venda não encontrada.', 404);
+    if (p.pagamento.status === 'aprovado') return { pago: true };
+    if (p.status === 'cancelado') throw falha('Esta venda foi cancelada.');
+    const ini = new Date(new Date(p.criadoEm).getTime() - 10 * 60000).toISOString();
+    const r = await mp('GET', `/v1/payments/search?sort=date_created&criteria=asc&range=date_created&begin_date=${encodeURIComponent(ini)}&end_date=NOW&status=approved&limit=50`);
+    const cand = (r.results || []).filter((x) => Math.abs(Number(x.transaction_amount) - Number(p.total)) <= 0.01 && !(x.external_reference && x.external_reference !== p.id));
+    for (const x of cand) {
+      const ja = await fs.collection('pedidos').where('pagamento.mpId', '==', String(x.id)).limit(1).get();
+      if (!ja.empty) continue;
+      await aprovarPagamento(id, x);
+      await auditar(fs, eu.nome, 'Pagamento Tap vinculado', `#${p.numero} · MP ${x.id}`);
+      return { pago: true, mpId: String(x.id) };
+    }
+    return { pago: false };
   },
 
   /* ================= VERIFICAÇÃO EM DUAS ETAPAS (semanal) ================= */
