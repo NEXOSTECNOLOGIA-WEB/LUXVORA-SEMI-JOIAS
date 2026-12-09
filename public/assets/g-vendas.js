@@ -97,6 +97,7 @@
         <select class="f" id="pOr">${G.opts(Object.entries(ORIGENS), fPed.origem, 'Todos os canais')}</select>
         <select class="f" id="pPer">${G.opts([['7', '7 dias'], ['30', '30 dias'], ['90', '90 dias'], ['todos', 'Todo período']], fPed.per)}</select>
         <span style="flex:1"></span><button class="btn btn-s" id="pCsv">${G.ico('baixar', 16)} Exportar</button>${G.pode('pdv') ? `<a class="btn btn-a" href="#/pdv">${G.ico('mais', 16)} Nova venda</a>` : ''}</div><div id="pLista"></div>`;
+      el.insertAdjacentHTML('afterbegin', '<div id="pSacolas"></div>'); if (G.blocoSacolas) G.blocoSacolas($('#pSacolas'));
       const lista = () => {
         let ps = G.meus(LX.db.pedidos).slice().sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
         if (fPed.status) ps = ps.filter((p) => p.status === fPed.status);

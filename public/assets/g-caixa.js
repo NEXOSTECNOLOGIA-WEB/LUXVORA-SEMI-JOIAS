@@ -193,4 +193,21 @@
     $('#mqImp').onchange = (e) => { p.point.imprimir = e.target.checked; LX.salvar(); };
     $$('[data-pdv]', box).forEach((b) => b.onclick = async () => { if (!(await G.confirmar('Ativar o modo PDV nesta maquininha? Ela passa a receber as cobranças do sistema. Depois reinicie a maquininha.', 'Ativar'))) return; b.disabled = true; try { await Nuvem.api('point.modo', { id: b.dataset.pdv, modo: 'PDV' }); p.point.terminal = p.point.terminal || b.dataset.pdv; LX.salvar(); G.toast('Modo PDV ativado — reinicie a maquininha'); G.cfgMaquininha(box); } catch (e) { G.toast(e.message, 'er'); b.disabled = false; } });
   };
+
+  /* ======================= SACOLAS EM ABERTO (clientes logadas na vitrine) ======================= */
+  const ha = (iso) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); return m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} dia(s)`; };
+  G.sacolasAbertas = () => (LX.db.sacolas || []).filter((x) => (x.itens || []).length).sort((a, b) => String(b.atualizadoEm).localeCompare(String(a.atualizadoEm)));
+  G.blocoSacolas = (el) => {
+    const l = G.sacolasAbertas(); if (!l.length) { el.innerHTML = ''; return; }
+    const aberto = G._sacAberto !== false;
+    el.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="linha entre" style="cursor:pointer" id="scTog"><h3 style="margin:0">🛍️ Sacolas em aberto <small>${l.length} cliente(s) escolhendo peças agora na vitrine</small></h3><span>${aberto ? '▲' : '▼'}</span></div>
+      ${aberto ? `<div style="margin-top:10px">${l.map((x) => `<div class="lista-it" style="align-items:flex-start;gap:10px;flex-wrap:wrap"><div class="tx" style="flex:1;min-width:200px"><b>${esc(x.nome)}</b> <small style="color:var(--suave)">${ha(x.atualizadoEm)}${x.contatadoEm ? ' · ✓ contatada por ' + esc(x.contatadoPor || '') : ''}</small><small style="display:block;margin-top:2px">${x.itens.map((i) => `${i.qtd}× ${esc(i.nome)}${i.tamanho ? ' (aro ' + esc(i.tamanho) + ')' : ''}`).join(' · ')}</small></div><b style="white-space:nowrap">${brl(x.total)}</b><div class="linha" style="gap:6px;flex-wrap:wrap">${x.whatsapp ? `<button class="btn btn-ok btn-sm" data-scw="${x.id}">${G.ico('whats', 14)} Chamar</button>` : ''}${!x.contatadoEm ? `<button class="btn btn-s btn-sm" data-scc="${x.id}">Marcar contatada</button>` : ''}${G.pode('pedidos') ? `<button class="btn btn-e btn-sm" data-scx="${x.id}" title="Remover">${G.ico('lixo', 14)}</button>` : ''}</div></div>`).join('')}</div>` : ''}</div>`;
+    $('#scTog').onclick = () => { G._sacAberto = !aberto; G.blocoSacolas(el); };
+    const achar = (id) => (LX.db.sacolas || []).find((x) => x.id === id);
+    $$('[data-scw]', el).forEach((b) => b.onclick = () => { const x = achar(b.dataset.scw); const nome = (x.nome || '').split(' ')[0]; const pecas = x.itens.map((i) => i.nome).join(', ');
+      const txt = `Oi${nome ? ' ' + nome : ''}! 💖 Aqui é da ${LX.config.marca.nome}. Vi que você separou ${x.itens.length > 1 ? 'algumas peças lindas' : 'uma peça linda'} na sacola (${pecas}). Ficou alguma dúvida sobre tamanho, material ou entrega? Posso te ajudar a finalizar ou te mandar mais fotos 😊`;
+      window.open(LX.linkWhats(String(x.whatsapp).replace(/\D/g, ''), txt), '_blank'); x.contatadoEm = LX.agoraISO(); x.contatadoPor = G.usuario().nome; LX.salvar(); G.blocoSacolas(el); });
+    $$('[data-scc]', el).forEach((b) => b.onclick = () => { const x = achar(b.dataset.scc); x.contatadoEm = LX.agoraISO(); x.contatadoPor = G.usuario().nome; LX.salvar(); G.blocoSacolas(el); });
+    $$('[data-scx]', el).forEach((b) => b.onclick = async () => { if (!(await G.confirmar('Remover esta sacola da lista? A cliente continua vendo as peças dela no site até mexer de novo.', 'Remover', true))) return; LX.remover('sacolas', b.dataset.scx); LX.salvar(); G.blocoSacolas(el); });
+  };
 })();

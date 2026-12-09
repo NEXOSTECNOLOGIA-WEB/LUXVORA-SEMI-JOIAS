@@ -51,9 +51,9 @@
   N.certificado = async (cod) => { const d = await fs.doc('certificados/' + String(cod).trim().toUpperCase()).get(); return d.exists ? d.data() : null; };
 
   /* ================= GESTÃO ================= */
-  const COLS = ['usuarios', 'produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'lancamentos', 'movimentos', 'cupons', 'certificados', 'posts', 'conversas', 'auditoria', 'leads', 'compras', 'avisos', 'alertas', 'avaliacoes', 'fechamentos', 'depoimentos'];
+  const COLS = ['usuarios', 'produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'lancamentos', 'movimentos', 'cupons', 'certificados', 'posts', 'conversas', 'auditoria', 'leads', 'compras', 'avisos', 'alertas', 'avaliacoes', 'fechamentos', 'depoimentos', 'sacolas'];
   const LIMITE = { auditoria: ['ts', 600], movimentos: ['ts', 1500], conversas: ['criadoEm', 300] };
-  const APAGAVEIS = ['produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'cupons', 'lancamentos', 'posts', 'certificados', 'leads', 'compras', 'avisos', 'alertas', 'avaliacoes', 'fechamentos', 'depoimentos'];
+  const APAGAVEIS = ['produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'cupons', 'lancamentos', 'posts', 'certificados', 'leads', 'compras', 'avisos', 'alertas', 'avaliacoes', 'fechamentos', 'depoimentos', 'sacolas'];
   const DOCS = { config: 'sistema/config', seq: 'sistema/seq', acoesFeitas: 'sistema/acoes' };
   const idDe = (c, x) => (c === 'certificados' ? (x.id || x.codigo) : x.id);
   let dados = {}; let servidor = {}; let ultimo = {}; let cancelar = []; let fila = Promise.resolve(); let tNotif;
@@ -154,7 +154,7 @@
     async entrar(email, senha) { try { await N.contaAuth.signInWithEmailAndPassword(String(email).trim(), senha); } catch (e) { throw erroAuth(e); } const r = await N.api('conta.perfil'); N.conta.perfil = r; return r; },
     async criar(email, senha, dados) {
       if (!senha || senha.length < 8 || !/[a-z]/i.test(senha) || !/\d/.test(senha)) throw new Error('Senha: mínimo 8 caracteres, com letras e números.');
-      try { await N.contaAuth.createUserWithEmailAndPassword(String(email).trim(), senha); } catch (e) { if (e.code !== 'auth/email-already-in-use') throw erroAuth(e); try { await N.contaAuth.signInWithEmailAndPassword(String(email).trim(), senha); } catch (x) { throw erroAuth(e); } }
+      try { await N.contaAuth.createUserWithEmailAndPassword(String(email).trim(), senha); } catch (e) { if (e.code !== 'auth/email-already-in-use') throw erroAuth(e); try { await N.contaAuth.signInWithEmailAndPassword(String(email).trim(), senha); } catch (x) { throw new Error('Este e-mail já tem conta na loja. Toque em "Já tenho conta" para entrar — se não lembrar a senha, use "Esqueci minha senha".'); } }
       const r = await N.api('conta.registrar', dados); N.conta.perfil = r; N.conta.ouvintes.forEach((f) => f(r)); return r;
     },
     async completar(dados) { const r = await N.api('conta.registrar', dados); N.conta.perfil = r; N.conta.ouvintes.forEach((f) => f(r)); return r; },

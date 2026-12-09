@@ -69,6 +69,11 @@ async function iniciarPagamento(ped, { metodo, parcelas, cartao, email: mail, no
     } catch (e) {
       if (e.status === 402) throw e;
       await cancelarNoServidor(ped.id, 'falha ao iniciar pagamento', 'Sistema').catch(() => {});
+      if (metodo === 'pix' && /without key enabled for QR|Financial Identity/i.test(e.mp || '')) {
+        const al = { id: 'al_pixsemchave', ts: LX.agoraISO(), tipo: 'pix', usuario: 'Mercado Pago', desc: 'O Pix do site não funciona: a conta Mercado Pago está sem chave Pix cadastrada (app Mercado Pago → Pix → Minhas chaves).', lido: false };
+        await fs.doc('alertas/' + al.id).set(al).catch(() => {});
+        throw falha('O Pix está temporariamente indisponível. Pague com cartão ou fale com a loja pelo WhatsApp.', 503);
+      }
       throw falha(metodo === 'pix' ? 'Não foi possível gerar o Pix agora. Tente novamente em instantes.' : 'Não foi possível processar o cartão agora. Tente novamente ou use o Pix.', 502);
     }
 }
@@ -103,7 +108,7 @@ async function perfilConta(fs, c) {
   const av = lista(await fs.collection('avisos').where('clienteId', '==', c.id).get()).filter((a) => a.status === 'aguardando');
   const pub = ['nome', 'whatsapp', 'email', 'aniversario', 'cep', 'endereco', 'numero', 'bairro', 'complemento', 'referencia', 'aro', 'cpf', 'marketing'];
   const perfil = {}; pub.forEach((k) => { perfil[k] = c[k] || (k === 'marketing' ? false : ''); });
-  return { cadastro: true, perfil, pedidos: ps.map((p) => Object.assign(resumoPedido(p), { criadoEm: p.criadoEm, certificados: certs.filter((x) => x.pedidoId === p.id).map((x) => x.codigo) })), avisos: av.map((a) => ({ produtoId: a.produtoId, produto: a.produto })) };
+  return { cadastro: true, perfil, pedidos: ps.map((p) => Object.assign(resumoPedido(p), { criadoEm: p.criadoEm, certificados: certs.filter((x) => x.pedidoId === p.id).map((x) => x.codigo) })), avisos: av.map((a) => ({ produtoId: a.produtoId, produto: a.produto })), sacola: ((dadosDe(await fs.doc('sacolas/' + c.id).get()) || {}).itens || []).map((i) => ({ produtoId: i.produtoId, qtd: i.qtd, tamanho: i.tamanho || '' })) };
 }
 
 /* conta principal: só ela cria/edita usuários e redefine senhas */
@@ -166,6 +171,7 @@ const ACOES = {
       return JSON.parse(JSON.stringify(p));
     });
 
+    try { await fs.doc('sacolas/' + conta.id).delete(); } catch (e) { /* sem sacola salva */ }
     return iniciarPagamento(ped, { metodo, parcelas, cartao, email: cli.email, nome: cli.nome }, req);
   },
 
@@ -439,6 +445,21 @@ const ACOES = {
     await auth.updateUser(dec.uid, { displayName: d.nome }).catch(() => {});
     return perfilConta(fs, Object.assign({}, c, d));
   },
+  /* sacola da cliente logada: fica salva no servidor e aparece na gestão (para a vendedora poder ajudar) */
+  async 'sacola.salvar'(b, req) {
+    const { cliente } = await clienteDaConta(req); const { fs } = fb(); const ref = fs.doc('sacolas/' + cliente.id);
+    const brutos = Array.isArray(b.itens) ? b.itens.slice(0, 30) : [];
+    if (!brutos.length) { await ref.delete().catch(() => {}); return { ok: true, itens: 0 }; }
+    const itens = itensValidos(brutos);
+    const docs = await Promise.all([...new Set(itens.map((i) => i.produtoId))].map((id) => fs.doc('catalogo/' + id).get()));
+    const cat = Object.fromEntries(docs.filter((d) => d.exists).map((d) => [d.id, d.data()]));
+    const its = itens.filter((i) => cat[i.produtoId] && cat[i.produtoId].ativo !== false).map((i) => ({ produtoId: i.produtoId, nome: opc(cat[i.produtoId].nome, 80), qtd: i.qtd, tamanho: i.tamanho, preco: Number(cat[i.produtoId].preco) || 0 }));
+    if (!its.length) { await ref.delete().catch(() => {}); return { ok: true, itens: 0 }; }
+    const ant = dadosDe(await ref.get()) || {};
+    const novo = { id: cliente.id, clienteId: cliente.id, nome: cliente.nome || '', whatsapp: cliente.whatsapp || '', itens: its, total: Math.round(its.reduce((s, i) => s + i.preco * i.qtd, 0) * 100) / 100, criadoEm: ant.criadoEm || LX.agoraISO(), atualizadoEm: LX.agoraISO(), contatadoEm: ant.contatadoEm || '', contatadoPor: ant.contatadoPor || '' };
+    await ref.set(novo);
+    return { ok: true, itens: its.length };
+  },
   async 'conta.perfil'(b, req) {
     const { cliente } = await clienteDaConta(req, false); if (!cliente) return { cadastro: false };
     const { fs } = fb(); return perfilConta(fs, cliente);
@@ -457,9 +478,23 @@ const ACOES = {
       if (temPedidos) await fs.doc('clientes/' + cliente.id).set({ nome: 'Cliente removida (LGPD)', whatsapp: '', fone: '', email: '', endereco: '', bairro: '', cep: '', numero: '', complemento: '', referencia: '', aniversario: '', cpf: '', uid: '', contaSite: false, excluidaEm: LX.agoraISO() }, { merge: true });
       else await fs.doc('clientes/' + cliente.id).delete();
       const av = lista(await fs.collection('avisos').where('clienteId', '==', cliente.id).get()); await Promise.all(av.map((a) => fs.doc('avisos/' + a.id).delete()));
+      try { await fs.doc('sacolas/' + cliente.id).delete(); } catch (e) { /* */ }
     }
     await auth.deleteUser(dec.uid).catch(() => {});
     return { ok: true };
+  },
+  /* consulta de CEP (pública): ViaCEP com reserva na BrasilAPI — o navegador nunca fala direto com esses serviços */
+  async cep(b) {
+    const c = LX.soDigitos(b.cep); if (c.length !== 8) throw falha('CEP com 8 números.');
+    const pegar = async (url) => { const r = await fetch(url, { signal: AbortSignal.timeout(4000), headers: { accept: 'application/json' } }); if (!r.ok) throw new Error(String(r.status)); return r.json(); };
+    try {
+      const d = await pegar(`https://viacep.com.br/ws/${c}/json/`);
+      if (d.erro) return { achou: false };
+      return { achou: true, cep: c, rua: opc(d.logradouro, 150), bairro: opc(d.bairro, 60), cidade: opc(d.localidade, 60), uf: opc(d.uf, 2) };
+    } catch (e) {
+      try { const d = await pegar(`https://brasilapi.com.br/api/cep/v2/${c}`); return { achou: true, cep: c, rua: opc(d.street, 150), bairro: opc(d.neighborhood, 60), cidade: opc(d.city, 60), uf: opc(d.state, 2) }; }
+      catch (x) { return { achou: false, indisponivel: true }; }
+    }
   },
   async aviseme(b, req) {
     const { cliente } = await clienteDaConta(req); const { fs } = fb();

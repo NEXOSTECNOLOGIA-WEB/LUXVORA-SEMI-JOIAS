@@ -14,7 +14,9 @@
   let sacola = ls.get('luxvora_sacola', []);       // [{produtoId,qtd,tamanho}]
   let desejos = ls.get('luxvora_desejos', []);     // [produtoId]
   let filtro = { cat: '', busca: '', ocasiao: '', estilo: '', preco: '', ordem: 'destaque' };
-  const salvarSacola = () => { ls.set('luxvora_sacola', sacola); contadores(); };
+  const contaOk = () => !!(window.Nuvem && Nuvem.ativa && Nuvem.conta && Nuvem.conta.logada() && Nuvem.conta.perfil && Nuvem.conta.perfil.cadastro);
+  let tSac = 0;
+  const salvarSacola = () => { ls.set('luxvora_sacola', sacola); contadores(); if (contaOk()) { clearTimeout(tSac); tSac = setTimeout(() => Nuvem.api('sacola.salvar', { itens: sacola }).catch(() => {}), 600); } };
   const salvarDesejos = () => { ls.set('luxvora_desejos', desejos); contadores(); };
 
   function contadores() {
@@ -123,14 +125,19 @@
     observar();
   }
   /* ---------- sacola & desejos ---------- */
-  function adicionar(id, qtd, tamanho) {
-    const p = LX.achar('produtos', id); if (!p) return;
+  function adicionar(id, qtd, tamanho, abrir) {
+    const p = LX.achar('produtos', id); if (!p) return false;
+    if (NV() && !contaOk()) {
+      if (Nuvem.conta.logada() && !Nuvem.conta.perfil) { toast('Carregando sua conta…'); setTimeout(() => adicionar(id, qtd, tamanho, abrir) && abrir && UI.carrinho(), 900); return false; }
+      UI.conta(Nuvem.conta.logada() ? 'completar' : 'criar', () => { if (adicionar(id, qtd, tamanho) && abrir) UI.carrinho(); else UI.fecharTudo(); }, 'Entre ou crie sua conta para montar sua sacola — suas peças ficam guardadas e podemos te ajudar se surgir alguma dúvida.'); return false;
+    }
     const ja = sacola.find((i) => i.produtoId === id && i.tamanho === tamanho);
     const atual = ja ? ja.qtd : 0;
-    if (atual + qtd > (p.estoque || 0)) { toast('Temos apenas ' + (p.estoque || 0) + ' unidade(s) dessa peça'); return; }
+    if (atual + qtd > (p.estoque || 0)) { toast('Temos apenas ' + (p.estoque || 0) + ' unidade(s) dessa peça'); return false; }
     if (ja) ja.qtd += qtd; else sacola.push({ produtoId: id, qtd, tamanho });
     salvarSacola(); toast('✦ ' + p.nome + ' foi para a sacola');
     const b = $('#bSacola'); b.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.5)' }, { transform: 'scale(1)' }], { duration: 400 });
+    return true;
   }
   function alternarDesejo(id) { const i = desejos.indexOf(id); if (i >= 0) desejos.splice(i, 1); else { desejos.push(id); toast('🤍 Salvo na sua lista de desejos'); } salvarDesejos(); }
   function itensSacola() { return sacola.map((i) => ({ ...i, p: LX.achar('produtos', i.produtoId) })).filter((i) => i.p && i.p.ativo !== false); }
@@ -406,7 +413,7 @@
       if ($('#pAdd', c)) {
         $('#qM', c).onclick = () => { qtd = Math.max(1, qtd - 1); $('#qN', c).textContent = qtd; };
         $('#qP', c).onclick = () => { qtd = Math.min(p.estoque, qtd + 1); $('#qN', c).textContent = qtd; };
-        $('#pAdd', c).onclick = () => { if ((p.tamanhos || []).length && !tam) return toast('Escolha o aro 💍'); adicionar(p.id, qtd, tam); UI.carrinho(); };
+        $('#pAdd', c).onclick = () => { if ((p.tamanhos || []).length && !tam) return toast('Escolha o aro 💍'); if (adicionar(p.id, qtd, tam, true)) UI.carrinho(); };
       }
       if ($('#pAvise', c) && NV()) $('#pAvise', c).onclick = () => UI.aviseme(p.id);
       else if ($('#pAvise', c)) $('#pAvise', c).onclick = () => { Vora.abrir(); Vora.dizer(`Quer que eu avise quando "${p.nome}" voltar? Me passe seu nome e WhatsApp aqui, ou fale direto com a equipe.`, ['Falar com a equipe']); };
@@ -474,16 +481,17 @@
         <div class="campo"><label>WhatsApp *</label><input id="cFone" inputmode="tel" value="${esc(d.whatsapp || '')}" placeholder="(66) 9 9999-9999" autocomplete="tel"></div>
         <div class="campo"><label>Aniversário <small>(ganhe um mimo)</small></label><input id="cNiver" type="date" value="${esc(d.aniversario || '')}"></div>
         <div class="campo"><label>Seu aro <small>(opcional)</small></label><input id="cAro" value="${esc(d.aro || '')}" maxlength="6" placeholder="ex.: 16"></div>
-        <div class="campo"><label>CEP</label><input id="cCep" inputmode="numeric" value="${esc(d.cep || '')}" maxlength="9" placeholder="78550-000"></div>
-        <div class="campo"><label>Bairro</label><input id="cBairro" value="${esc(d.bairro || '')}" maxlength="60"></div>
-        <div class="campo"><label>Rua</label><input id="cEnd" value="${esc(d.endereco || '')}" maxlength="150" autocomplete="street-address"></div>
-        <div class="campo"><label>Número</label><input id="cNum" value="${esc(d.numero || '')}" maxlength="12"></div>
-        <div class="campo"><label>Complemento</label><input id="cComp" value="${esc(d.complemento || '')}" maxlength="60" placeholder="apto, bloco…"></div>
+        <div class="campo"><label>CEP <small id="cCepSt">(preenche o endereço sozinho)</small></label><input id="cCep" inputmode="numeric" autocomplete="postal-code" value="${esc(d.cep ? String(d.cep).replace(/^(\d{5})(\d{3})$/, '$1-$2') : '')}" maxlength="9" placeholder="78550-000"></div>
+        <div class="campo"><label>Número *</label><input id="cNum" value="${esc(d.numero || '')}" maxlength="12" placeholder="nº da casa ou prédio" inputmode="numeric"></div>
+        <div class="campo full"><label>Rua</label><input id="cEnd" value="${esc(d.endereco || '')}" maxlength="150" autocomplete="off" placeholder="preenchido pelo CEP"></div>
+        <div class="campo"><label>Bairro</label><input id="cBairro" value="${esc(d.bairro || '')}" maxlength="60" autocomplete="off" placeholder="preenchido pelo CEP"></div>
+        <div class="campo"><label>Complemento <small>(apto, bloco…)</small></label><input id="cComp" value="${esc(d.complemento || '')}" maxlength="60" placeholder="ex.: apto 302, bloco B"></div>
+        <input type="hidden" id="cCidade">
         <div class="campo"><label>CPF <small>(opcional — para nota fiscal)</small></label><input id="cCpf" inputmode="numeric" value="${esc(d.cpf || '')}" maxlength="14"></div></div>
         <label class="check" style="margin-top:12px"><input type="checkbox" id="cMkt" ${d.marketing ? 'checked' : ''}> Quero receber novidades e ofertas pelo WhatsApp</label>
         ${novo ? `<label class="check"><input type="checkbox" id="cLgpd"> Li e aceito a <a href="#" onclick="UI.privacidade();return false">política de privacidade</a> *</label>` : ''}`;
       const ler = () => ({ nome: $('#cNome').value.trim(), whatsapp: $('#cFone').value.trim(), aniversario: $('#cNiver').value, aro: $('#cAro').value.trim(), cep: $('#cCep').value, bairro: $('#cBairro').value.trim(), endereco: $('#cEnd').value.trim(), numero: $('#cNum').value.trim(), complemento: $('#cComp').value.trim(), cpf: $('#cCpf').value, marketing: $('#cMkt').checked, consentimento: $('#cLgpd') ? $('#cLgpd').checked : true });
-      const validar = (d) => { if (d.nome.length < 3) return 'Informe seu nome completo.'; if (LX.soDigitos(d.whatsapp).length < 10) return 'Informe um WhatsApp com DDD.'; if (d.cpf && LX.soDigitos(d.cpf).length !== 11) return 'CPF com 11 números (ou deixe em branco).'; if (!d.consentimento) return 'É preciso aceitar a política de privacidade.'; return ''; };
+      const validar = (d) => { if (d.nome.length < 3) return 'Informe seu nome completo.'; if (LX.soDigitos(d.whatsapp).length < 10) return 'Informe um WhatsApp com DDD.'; if (d.cpf && LX.soDigitos(d.cpf).length !== 11) return 'CPF com 11 números (ou deixe em branco).'; if (d.endereco && !d.numero) return 'Informe o número da casa ou do prédio.'; if (!d.consentimento) return 'É preciso aceitar a política de privacidade.'; return ''; };
       const fim = () => { const f = UI._depoisConta; UI._depoisConta = null; if (f) f(); else UI.conta('pedidos'); };
       const abas = (on) => Nuvem.conta.logada() && Nuvem.conta.perfil && Nuvem.conta.perfil.cadastro ? `<div class="abas-c"><button class="${on === 'pedidos' ? 'on' : ''}" onclick="UI.conta('pedidos')">Meus pedidos</button><button class="${on === 'dados' ? 'on' : ''}" onclick="UI.conta('dados')">Meus dados</button><button class="${on === 'senha' ? 'on' : ''}" onclick="UI.conta('senha')">Senha</button></div>` : '';
       let h = '<div class="ck conta">';
@@ -738,6 +746,25 @@
   })();
 
 
+  /* ---------- CEP: busca o endereço sozinho e deixa só o número para a cliente ---------- */
+  let cepUlt = '';
+  const buscarCep = async (e) => {
+    const inp = e.target; if (!inp || inp.id !== 'cCep') return;
+    const d = inp.value.replace(/\D/g, '').slice(0, 8); const fmt = d.length > 5 ? d.slice(0, 5) + '-' + d.slice(5) : d;
+    if (inp.value !== fmt) inp.value = fmt;
+    const st = $('#cCepSt'); if (d.length < 8) { cepUlt = ''; if (st) st.textContent = '(preenche o endereço)'; return; }
+    if (d === cepUlt || !NV()) return; cepUlt = d; if (st) st.textContent = '· buscando…';
+    try {
+      const r = await Nuvem.api('cep', { cep: d }); if (cepUlt !== d) return;
+      if (!r.achou) { if (st) st.textContent = r.indisponivel ? '· preencha manualmente' : '· CEP não encontrado'; return; }
+      const set = (id, v) => { const x = $('#' + id); if (x && v) { x.value = v; x.classList.add('auto-ok'); } };
+      set('cEnd', r.rua); set('cBairro', r.bairro); const cid = $('#cCidade'); if (cid) cid.value = `${r.cidade}/${r.uf}`;
+      if (st) st.textContent = `· ${r.cidade}/${r.uf}`;
+      const alvo = r.rua ? $('#cNum') : $('#cEnd'); if (alvo) alvo.focus();
+    } catch (x) { if (st) st.textContent = '· preencha manualmente'; }
+  };
+  ['input', 'change', 'blur', 'paste'].forEach((ev) => document.addEventListener(ev, (e) => setTimeout(() => buscarCep(e), ev === 'paste' ? 30 : 0), true));
+
   /* ---------- avaliações (depoimentos aprovados) ---------- */
   const estrelasHTML = (n) => `<span class="estr">${'★'.repeat(n)}<i>${'★'.repeat(5 - n)}</i></span>`;
   const depos = () => (LX.db.depoimentos || []);
@@ -845,7 +872,15 @@
   });
   // atualização imediata quando o pagamento é simulado nesta mesma aba
   if (!NV()) { const pagarOrig = LX.pagarPedido; LX.pagarPedido = function (id, ...r) { const out = pagarOrig(id, ...r); if (ck && ck.pedidoId === id && $('#stPix')) setTimeout(() => sucesso(id), 400); return out; }; }
-  if (NV()) Nuvem.conta.aoMudar((p) => { const b = $('#bConta'); if (b) b.classList.toggle('logada', !!(p && p.cadastro)); });
+  let eraLogada = false;
+  if (NV()) Nuvem.conta.aoMudar((p) => {
+    const b = $('#bConta'); if (b) b.classList.toggle('logada', !!(p && p.cadastro));
+    if (p && p.cadastro) {
+      eraLogada = true;
+      (p.sacola || []).forEach((i) => { if (!sacola.some((x) => x.produtoId === i.produtoId && (x.tamanho || '') === (i.tamanho || ''))) sacola.push({ produtoId: i.produtoId, qtd: i.qtd, tamanho: i.tamanho || '' }); });
+      salvarSacola();
+    } else if (!Nuvem.conta.logada() && eraLogada) { eraLogada = false; sacola = []; ls.set('luxvora_sacola', sacola); contadores(); }
+  });
   if (NV()) { brilhos(); renderTudo(); Nuvem.iniciarVitrine().then(() => { renderTudo(); observar(); rotas(); }).catch((e) => { console.error(e); toast('Não foi possível carregar a coleção. Atualize a página.'); }); }
   else { renderTudo(); brilhos(); observar(); rotas(); }
 })();

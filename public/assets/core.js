@@ -7,7 +7,7 @@
 (function (global) {
   'use strict';
   const KEY = 'luxvora_db_v1';
-  const VERSAO = '1.2.0';
+  const VERSAO = '1.3.0';
 
   /* ---------------- utilidades ---------------- */
   const uid = (p = '') => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -105,7 +105,7 @@
       versao: VERSAO, criadoEm: agoraISO(), seq: { pedido: 1000, compra: 0 },
       config: clone(CONFIG_PADRAO),
       usuarios: [], produtos: [], fornecedores: [], clientes: [], pedidos: [], agenda: [],
-      lancamentos: [], movimentos: [], cupons: [], certificados: [], posts: [], conversas: [], auditoria: [], leads: [], compras: [], avisos: [], alertas: [], avaliacoes: [], fechamentos: [], depoimentos: []
+      lancamentos: [], movimentos: [], cupons: [], certificados: [], posts: [], conversas: [], auditoria: [], leads: [], compras: [], avisos: [], alertas: [], avaliacoes: [], fechamentos: [], depoimentos: [], sacolas: []
     };
   }
   function mesclar(base, add) {

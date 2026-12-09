@@ -57,6 +57,7 @@ service cloud.firestore {
     match /avaliacoes/{id}   { allow read: if equipe(); allow update, delete: if pode('avaliacoes'); allow create: if false; }   // cliente envia pelo servidor
     match /depoimentos/{id}  { allow read: if true; allow write: if pode('avaliacoes'); }   // avaliações aprovadas (vitrine)
     match /fechamentos/{id}  { allow read, create, update: if pode('caixa') || pode('financeiro'); allow delete: if dona(); }
+    match /sacolas/{id}      { allow read: if equipe(); allow update: if equipe() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['contatadoEm', 'contatadoPor']); allow delete: if pode('pedidos'); allow create: if false; }   // sacola da cliente: o servidor grava
     match /segredos/{id}     { allow read, write: if false; }   // códigos da verificação em duas etapas: só o servidor
     match /auditoria/{id}    { allow read: if pode('auditoria'); allow create: if equipe(); allow update, delete: if false; }
 

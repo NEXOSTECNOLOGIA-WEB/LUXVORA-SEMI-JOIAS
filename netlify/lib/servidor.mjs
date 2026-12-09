@@ -34,7 +34,7 @@ export function falha(msg, status = 400, interno = false) { const e = new Error(
 export const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 
 /* ---------- gravação por diferença ---------- */
-export const COLS = ['usuarios', 'produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'lancamentos', 'movimentos', 'cupons', 'certificados', 'posts', 'conversas', 'auditoria', 'leads', 'compras', 'avisos', 'alertas', 'avaliacoes', 'fechamentos', 'depoimentos'];
+export const COLS = ['usuarios', 'produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'lancamentos', 'movimentos', 'cupons', 'certificados', 'posts', 'conversas', 'auditoria', 'leads', 'compras', 'avisos', 'alertas', 'avaliacoes', 'fechamentos', 'depoimentos', 'sacolas'];
 export const idDe = (c, x) => (c === 'certificados' ? (x.id || x.codigo) : x.id);
 const limpo = (x) => JSON.parse(JSON.stringify(x));
 export function foto(d) {
@@ -83,7 +83,7 @@ export async function mp(metodo, caminho, corpo, idem, extra) {
     body: corpo ? JSON.stringify(corpo) : undefined
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) { console.error('Mercado Pago', r.status, JSON.stringify(j).slice(0, 500)); throw falha('Mercado Pago recusou a operação.', 502); }
+  if (!r.ok) { console.error('Mercado Pago', r.status, JSON.stringify(j).slice(0, 500)); const e = falha('Mercado Pago recusou a operação.', 502); e.mp = String(j.message || '') + ' ' + JSON.stringify(j.cause || ''); throw e; }
   return j;
 }
 const METODO_MP = { bank_transfer: 'pix', pix: 'pix', credit_card: 'credito', debit_card: 'debito', account_money: 'link', ticket: 'link' };
