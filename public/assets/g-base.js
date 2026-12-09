@@ -55,7 +55,7 @@
   G.vazio = (t, s = '', ic = 'produtos', acao = '') => `<div class="vazio">${G.ico(ic, 40)}<b>${t}</b>${s}${acao ? `<div style="margin-top:14px">${acao}</div>` : ''}</div>`;
   G.iniciais = (n) => String(n || '?').split(' ').filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
   G.nomeUsuario = (id) => { const u = LX.achar('usuarios', id); return u ? u.nome : '—'; };
-  G.corAv = (s) => { const c = ['#0E0E10', '#5B4A44', '#3D4A5C', '#6B4E71', '#2F5D50', '#7A5230']; let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return c[h % c.length]; };
+  G.corAv = (s) => { const c = ['#7E6155', '#5B4A44', '#3D4A5C', '#6B4E71', '#2F5D50', '#7A5230']; let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return c[h % c.length]; };
   G.av = (nome, s = 34) => `<span class="av" style="width:${s}px;height:${s}px;background:${G.corAv(nome)}">${G.iniciais(nome)}</span>`;
 
   G.modal = function ({ titulo, html, tam = '', botoes = [], aoAbrir }) {
@@ -124,7 +124,10 @@
   const SESS = 'luxvora_sessao'; const TENT = 'luxvora_tentativas';
   let usuario = null; let ultimoUso = Date.now();
   G.usuario = () => usuario;
-  G.pode = (mod) => !!usuario && (usuario.papel === 'dona' || (usuario.mods || []).includes(mod));
+  // conta principal: a primeira administradora (quem instalou). Só ela gerencia usuários e senhas.
+  G.principalId = () => { const us = LX.db.usuarios || []; const p = us.find((x) => x.principal); if (p) return p.id; const d = us.filter((x) => x.papel === 'dona').sort((a, b) => String(a.criadoEm || '').localeCompare(String(b.criadoEm || '')))[0]; return d ? d.id : null; };
+  G.principal = () => !!usuario && usuario.id === G.principalId();
+  G.pode = (mod) => { if (!usuario) return false; if (mod === 'usuarios') return G.principal(); return usuario.papel === 'dona' || (usuario.mods || []).includes(mod); };
   G.verTudo = () => !!usuario && (usuario.papel === 'dona' || usuario.verTudo);
   G.meus = (lista, campo = 'vendedoraId') => G.verTudo() ? lista : lista.filter((x) => !x[campo] || x[campo] === usuario.id);
   function lerSessao() { try { return JSON.parse(sessionStorage.getItem(SESS) || localStorage.getItem(SESS) || 'null'); } catch (e) { return null; } }
@@ -157,8 +160,8 @@
         <label class="check"><input type="checkbox" name="lembrar"> Manter conectada neste aparelho</label>
         <div id="lErro" style="color:var(--erro);font-size:13px;min-height:18px">${msg || ''}</div>
         <button class="btn btn-p" style="height:44px">Entrar</button>
-        <p style="font-size:12px;color:var(--suave);line-height:1.5">Esqueceu a senha? Peça para a administradora redefinir em Usuários.</p></form></div></div></div>`;
-    if (NV()) { $('#fLog').insertAdjacentHTML('beforeend', '<button type="button" class="btn btn-g" id="lInst" style="font-size:12.5px">Primeira instalação do sistema</button>'); $('#lInst').onclick = telaInstalacao; }
+        <p style="font-size:12px;color:var(--suave);line-height:1.5">Esqueceu a senha? Peça para a administradora principal redefinir.</p></form></div></div></div>`;
+    if (NV()) Nuvem.api('instalado', {}).then((r) => { if (r && r.instalado === false && $('#fLog') && !$('#lInst')) { $('#fLog').insertAdjacentHTML('beforeend', '<button type="button" class="btn btn-g" id="lInst" style="font-size:12.5px">Primeira instalação do sistema</button>'); $('#lInst').onclick = telaInstalacao; } }).catch(() => {});
     $('#fLog').onsubmit = async (e) => {
       e.preventDefault(); const f = G.lerForm(e.target); const er = (t) => ($('#lErro').textContent = t);
       if (NV()) {
@@ -215,7 +218,7 @@
     const m = LX.config.marca;
     const nav = LX.MODULOS.filter((g) => !g.menuUsuario).map((g) => { const its = g.itens.filter(([id]) => G.pode(id) && G.telas[id]); if (!its.length) return ''; const aberto = menuEstado()[g.grupo] === true; return `<div class="grupo-b ${aberto ? 'aberto' : ''}" data-grupo="${esc(g.grupo)}"><button class="grupo">${g.grupo}<span class="n-g" style="display:none"></span>${G.ico('seta', 14)}</button><div class="grupo-itens"><div>` + its.map(([id, nome]) => `<a class="item" href="#/${id}" data-mod="${id}">${G.ico(id)}<span>${nome}</span><span class="n" data-badge="${id}" style="display:none"></span></a>`).join('') + '</div></div></div>'; }).join('');
     const adm = (LX.MODULOS.find((g) => g.menuUsuario) || { itens: [] }).itens.filter(([id]) => G.pode(id) && G.telas[id]);
-    $('#raiz').innerHTML = `<div class="app"><aside class="side" id="side"><div class="topo-s"><div class="lg">${LX.logoHTML('full', 'escuro')}</div><div class="loja">SISTEMA DE GESTÃO</div></div><nav>${nav}</nav><div class="rod">v${LX.VERSAO} · modo local<br><a href="index.html" target="_blank">Abrir vitrine ↗</a></div></aside>
+    $('#raiz').innerHTML = `<div class="app"><aside class="side" id="side"><div class="topo-s"><div class="lg">${LX.logoHTML('full', 'escuro')}</div><div class="loja">SISTEMA DE GESTÃO</div></div><nav>${nav}</nav><div class="rod">v${LX.VERSAO} · ${NV() ? 'nuvem segura' : 'modo local'}<br><a href="index.html" target="_blank">Abrir vitrine ↗</a></div></aside>
       <div class="principal"><header class="barra"><button class="icbtn menu-mob-btn" onclick="G.$('#side').classList.toggle('on')">${G.ico('menu')}</button><div><div class="migalha" id="migalha"></div><h1 id="tituloTela"></h1></div>
         <div class="dir"><a class="icbtn" href="index.html" target="_blank" title="Abrir vitrine">${G.ico('loja')}</a><button class="icbtn" id="bNotif" title="Avisos">${G.ico('sino')}<span class="n" id="nNotif" style="display:none"></span></button>
         <button class="usuario-btn" id="bUser">${G.av(usuario.nome)}<span class="nm"><b>${esc(usuario.nome.split(' ')[0])}</b><small>${esc((LX.PAPEIS[usuario.papel] || {}).nome || usuario.papel)}</small></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button></div>

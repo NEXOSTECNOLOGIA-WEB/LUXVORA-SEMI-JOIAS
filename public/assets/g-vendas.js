@@ -44,7 +44,7 @@
       el.innerHTML = `
         <div class="linha entre" style="margin-bottom:16px"><div><h2 style="font-size:22px">${hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite'}, ${esc(nome)} ✨</h2><p style="color:var(--suave)">${G.verTudo() ? 'Visão geral da loja' : 'Seus resultados'} · ${LX.dataBR(de)} a ${LX.dataBR(ate)}</p></div>
           <div class="linha"><select class="f" id="dPer">${G.opts([['hoje', 'Hoje'], ['7', 'Últimos 7 dias'], ['mes', 'Mês atual'], ['30', 'Últimos 30 dias'], ['ano', 'Este ano']], periodo)}</select></div></div>
-        ${!LX.db.produtos.length ? `<div class="info-t" style="margin-bottom:16px">👋 Sistema pronto! Comece cadastrando a marca em <b>Configurações</b> e as peças em <b>Produtos</b>. Para testar com dados fictícios, vá em Configurações → Sistema → <b>Carregar demonstração</b>.</div>` : ''}
+        ${!LX.db.produtos.length ? `<div class="info-t" style="margin-bottom:16px">✨ Sistema pronto! Comece cadastrando as peças em <b>Catálogo → Produtos</b> e confira os dados da loja em <b>Configurações</b>.</div>` : ''}
         <div class="grid g4">
           ${G.kpi('Faturado hoje', brl(hoje.fat), hoje.n + ' venda(s) paga(s) · ontem ' + brl(ontem.fat), 'financeiro', true)}
           ${G.kpi('Faturado no mês', brl(mes.fat), mes.n + ' venda(s) · ' + variacao(mes.fat, mesAnt.fat).replace(' vs. período anterior', ' vs. mês anterior'), 'dre', true)}

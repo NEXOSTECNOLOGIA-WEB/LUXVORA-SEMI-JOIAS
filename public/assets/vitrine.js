@@ -318,7 +318,7 @@
   function confete() {
     const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;z-index:300;pointer-events:none'; document.body.appendChild(cv);
     const ctx = cv.getContext('2d'); cv.width = innerWidth; cv.height = innerHeight;
-    const cores = ['#C9CDD3', '#ffffff', cfg().marca.cores.acento, '#E9D3CC'];
+    const cores = ['#F2DCCF', '#ffffff', cfg().marca.cores.acento, '#E9D3CC'];
     const ps = Array.from({ length: 120 }, () => ({ x: innerWidth / 2, y: innerHeight / 2.2, vx: (Math.random() - .5) * 14, vy: Math.random() * -14 - 4, r: Math.random() * 5 + 2, c: cores[Math.floor(Math.random() * 4)], a: Math.random() * 6 }));
     let t = 0; (function f() { ctx.clearRect(0, 0, cv.width, cv.height); ps.forEach((p) => { p.vy += .35; p.x += p.vx; p.y += p.vy; p.a += .1; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.c; ctx.beginPath(); ctx.moveTo(0, -p.r); ctx.lineTo(p.r, 0); ctx.lineTo(0, p.r); ctx.lineTo(-p.r, 0); ctx.fill(); ctx.restore(); }); if (++t < 140) requestAnimationFrame(f); else cv.remove(); })();
   }

@@ -1,6 +1,6 @@
 rules_version = '2';
 // ===================================================================
-// YD Semi Joias — regras de segurança do Firestore
+// LUXVORA — regras de segurança do Firestore
 // • Público (sem login): só lê a vitrine (catálogo e config pública)
 //   e confere um certificado pelo código. Compras, agenda e conversas
 //   da vitrine passam pelo servidor (Netlify Functions), nunca direto.
@@ -16,10 +16,13 @@ service cloud.firestore {
     function dona() { return equipe() && eu().papel == 'dona'; }
     function pode(m) { return equipe() && (eu().papel == 'dona' || m in eu().mods); }
     function financeiro() { return pode('financeiro') || pode('dre') || pode('comissoes'); }
+    // quem não tem Produtos/Estoque só consegue mexer no saldo (venda/cancelamento), nunca em preço ou custo
+    function soEstoque() { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estoque', 'atualizadoEm']); }
+    function editaPeca() { return pode('produtos') || pode('estoque') || (equipe() && soEstoque()); }
 
     // ---------- públicos ----------
     match /publico/{doc} { allow read: if true; allow write: if pode('config'); }
-    match /catalogo/{id} { allow read: if true; allow create, update: if equipe(); allow delete: if pode('produtos'); }
+    match /catalogo/{id} { allow read: if true; allow create: if pode('produtos'); allow update: if editaPeca(); allow delete: if pode('produtos'); }
     match /certificados/{codigo} {
       allow get: if true;                     // conferir pelo código
       allow list: if equipe();
@@ -34,7 +37,7 @@ service cloud.firestore {
     match /sistema/acoes  { allow read, write: if equipe(); }
     match /sistema/{outro} { allow read: if equipe(); allow write: if dona(); }
 
-    match /produtos/{id}     { allow read, create, update: if equipe(); allow delete: if pode('produtos'); }
+    match /produtos/{id}     { allow read: if equipe(); allow create: if pode('produtos'); allow update: if editaPeca(); allow delete: if pode('produtos'); }
     match /fornecedores/{id} { allow read, create, update: if equipe(); allow delete: if pode('fornecedores'); }
     match /movimentos/{id}   { allow read, create: if equipe(); allow update, delete: if false; }
     match /clientes/{id}     { allow read, create, update: if equipe(); allow delete: if dona(); }

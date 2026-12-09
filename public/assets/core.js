@@ -60,7 +60,7 @@
     marca: {
       nome: 'LUXVORA', slogan: 'Pratas e Semijoias', frase: 'Brilho que conta a sua história',
       monograma: 'LV', logo: null, logoEscura: null,
-      cores: { escura: '#2A201D', prata: '#E8D6C9', acento: '#B38A7A', clara: '#F6EEEA' },
+      cores: { escura: '#7E6155', prata: '#F4E6DC', acento: '#A97866', clara: '#F8F1EC' },
       whatsapp: '', instagram: '', email: '', cidade: 'Sinop - MT', enderecoRetirada: 'Combinar endereço de retirada pelo WhatsApp'
     },
     atendimento: {
@@ -116,6 +116,9 @@
     d = d || {}; const v = vazio();
     for (const k in v) if (d[k] === undefined) d[k] = v[k];
     d.config = mesclar(clone(CONFIG_PADRAO), d.config || {});
+    // migra paletas antigas (prata/escura) para a paleta rosé da marca LUXVORA
+    const cc = d.config.marca.cores; if (['#0E0E10', '#2A201D', '#0e0e10', '#2a201d'].includes(cc.escura)) d.config.marca.cores = clone(CONFIG_PADRAO.marca.cores);
+    if (d.config.marca.nome === 'YD Semi Joias') { d.config.marca.nome = 'LUXVORA'; if (d.config.marca.slogan === 'Joias em Prata 925') d.config.marca.slogan = 'Pratas e Semijoias'; }
     return d;
   }
   /* modo nuvem: quando a página define window.LX_NUVEM = true, nada é lido/gravado no navegador;
@@ -172,7 +175,7 @@
   function logoSVG(variante = 'full', tema = 'escuro', fundo = false) {
     const m = db.config.marca; const id = 'lg' + (++gid);
     const metal = tema === 'escuro'
-      ? `<stop offset="0" stop-color="#FBF1EA"/><stop offset=".35" stop-color="#E4C7B6"/><stop offset=".6" stop-color="#B98F7C"/><stop offset=".8" stop-color="#F0DDD0"/><stop offset="1" stop-color="#C9A492"/>`
+      ? `<stop offset="0" stop-color="#FFF8F3"/><stop offset=".35" stop-color="#F2DCCF"/><stop offset=".6" stop-color="#D7B3A1"/><stop offset=".8" stop-color="#FBEDE4"/><stop offset="1" stop-color="#E2C3B2"/>`
       : `<stop offset="0" stop-color="#9A7363"/><stop offset=".45" stop-color="#6E4D41"/><stop offset=".7" stop-color="#A57F6E"/><stop offset="1" stop-color="#5E4036"/>`;
     const defs = `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">${metal}</linearGradient></defs>`;
     const solido = tema === 'escuro' ? '#E9D2C4' : '#7A5547';
@@ -182,7 +185,7 @@
       <path d="M50 97C36 83 17 73 19 56C21 41 38 37 53 41C40 40.5 27.5 45 26.5 57C25.5 70 40 81 50 97Z"/>
       <path d="M44 42Q45.6 56.4 58 58Q45.6 59.6 44 74Q42.4 59.6 30 58Q42.4 56.4 44 42Z"/></g>`;
     if (variante === 'mark') {
-      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="64" height="64">${defs}${fundo ? `<rect width="100" height="100" rx="22" fill="${tema === 'escuro' ? '#2A201D' : '#F6EEEA'}"/>` : ''}${simbolo(14, 9, 0.8)}</svg>`;
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="64" height="64">${defs}${fundo ? `<rect width="100" height="100" rx="22" fill="${tema === 'escuro' ? '#7E6155' : '#F8F1EC'}"/>` : ''}${simbolo(14, 9, 0.8)}</svg>`;
     }
     const nome = esc(m.nome || 'LUXVORA');
     const sub = esc((m.slogan || 'Pratas e Semijoias').toUpperCase());
@@ -456,71 +459,6 @@
     return datasComemorativas(ano).concat(datasComemorativas(ano + 1)).filter((d) => d.data >= h && diasEntre(h, d.data) <= dias);
   }
 
-  /* ---------------- dados de demonstração ---------------- */
-  function carregarDemonstracao() {
-    const forn = { id: uid('fo_'), criadoEm: agoraISO(), nome: 'Fornecedor Teste Prata', contato: '(11) 90000-0000', cidade: 'Limeira - SP', prazoDias: 7, obs: 'Dados fictícios de teste' };
-    db.fornecedores.push(forn);
-    const base = [
-      ['Anel Solitário Ponto de Luz', 'Anéis', 189.9, 62, ['Delicado', 'Romântico'], ['Namoro', 'Presente'], ['14', '16', '18', '20']],
-      ['Anel Aparador Cravejado', 'Anéis', 149.9, 48, ['Clássico'], ['Casamento', 'Presente'], ['14', '16', '18']],
-      ['Anel Infinito', 'Anéis', 129.9, 39, ['Minimalista', 'Delicado'], ['Dia a dia', 'Presente'], ['12', '14', '16', '18']],
-      ['Brinco Gota Zircônia', 'Brincos', 139.9, 41, ['Marcante'], ['Festa', 'Formatura'], []],
-      ['Brinco Argola Fina 15mm', 'Brincos', 99.9, 28, ['Minimalista', 'Moderno'], ['Dia a dia', 'Trabalho'], []],
-      ['Brinco Ear Cuff Estrelas', 'Brincos', 119.9, 35, ['Moderno'], ['Dia a dia', 'Festa'], []],
-      ['Colar Ponto de Luz', 'Colares', 159.9, 45, ['Delicado', 'Clássico'], ['Presente', 'Dia a dia'], []],
-      ['Colar Coração Vazado', 'Colares', 179.9, 52, ['Romântico'], ['Namoro', 'Presente'], []],
-      ['Choker Riviera', 'Colares', 349.9, 118, ['Marcante'], ['Festa', 'Casamento'], []],
-      ['Pulseira Riviera', 'Pulseiras', 299.9, 96, ['Marcante', 'Clássico'], ['Festa', 'Casamento'], []],
-      ['Pulseira Elos Português', 'Pulseiras', 219.9, 70, ['Moderno'], ['Dia a dia'], []],
-      ['Pingente Inicial Cravejada', 'Pingentes', 89.9, 24, ['Delicado'], ['Presente'], []],
-      ['Pingente Árvore da Vida', 'Pingentes', 109.9, 31, ['Romântico'], ['Presente'], []],
-      ['Tornozeleira Bolinhas', 'Tornozeleiras', 119.9, 33, ['Delicado'], ['Dia a dia'], []],
-      ['Conjunto Gota Noiva', 'Conjuntos', 389.9, 130, ['Clássico', 'Marcante'], ['Casamento', 'Festa'], []],
-      ['Corrente Grumet Masculina', 'Masculino', 279.9, 92, ['Moderno'], ['Presente', 'Dia a dia'], []]
-    ];
-    const novos = base.map((b, i) => ({ id: uid('pr_'), criadoEm: new Date(Date.now() - (40 - i) * 864e5).toISOString(), nome: b[0], categoria: b[1], preco: b[2], precoPromo: i === 2 ? 109.9 : (i === 10 ? 189.9 : 0), custo: b[3], estilos: b[4], ocasioes: b[5], publico: b[1] === 'Masculino' ? ['Masculino'] : ['Feminino'], tamanhos: b[6], estoque: 3 + (i * 7) % 9, estoqueMinimo: 2, sku: 'LX' + String(100 + i), fornecedorId: forn.id, material: 'Prata 925', banho: i % 4 === 0 ? 'Ródio' : '', peso: '', descricao: 'Peça ilustrativa para teste do sistema.', fotos: [], destaque: i % 3 === 0, novidade: i > 11, ativo: true, demo: true }));
-    db.produtos.push(...novos);
-    const nomes = ['Mariana Costa', 'Juliana Alves', 'Fernanda Rocha', 'Camila Souza', 'Beatriz Lima', 'Larissa Prado', 'Aline Martins', 'Patrícia Gomes'];
-    const clis = nomes.map((n, i) => ({ id: uid('cl_'), criadoEm: new Date(Date.now() - (60 - i * 5) * 864e5).toISOString(), nome: n, whatsapp: '6699' + String(1000000 + i * 1234567).slice(0, 7), email: '', bairro: ['Centro', 'Jardim Botânico', 'Aquarela', 'Residencial Florença'][i % 4], aniversario: '1995-' + pad((new Date().getMonth() + (i % 3)) % 12 + 1) + '-' + pad(5 + i * 3), aro: ['14', '16', '18'][i % 3], estilos: [ESTILOS[i % 6]], origem: ['site', 'instagram', 'indicação'][i % 3], consentimento: true, tags: [], obs: '', demo: true }));
-    db.clientes.push(...clis);
-    const metodos = ['pix', 'credito', 'pix', 'debito', 'credito', 'pix'];
-    const origens = ['site', 'visita', 'site', 'loja', 'whatsapp', 'site'];
-    const vend = (db.usuarios[0] || {}).id || '';
-    for (let k = 0; k < 60; k++) {
-      const dt = new Date(Date.now() - (k * (k < 15 ? 1.5 : 3.2) + 0.3) * 864e5);
-      const prod = novos[(k * 5) % novos.length]; const prod2 = novos[(k * 3 + 2) % novos.length];
-      const its = [{ produtoId: prod.id, nome: prod.nome, sku: prod.sku, categoria: prod.categoria, qtd: 1, tamanho: '', preco: precoAtual(prod), custo: prod.custo }];
-      if (k % 3 === 0) its.push({ produtoId: prod2.id, nome: prod2.nome, sku: prod2.sku, categoria: prod2.categoria, qtd: 1, tamanho: '', preco: precoAtual(prod2), custo: prod2.custo });
-      const total = its.reduce((s, i) => s + i.preco, 0); const met = metodos[k % 6]; const taxa = Math.round(total * (db.config.pagamento.taxas[met] || 0)) / 100;
-      const cli = clis[k % clis.length]; db.seq.pedido += 1;
-      const iso = dt.toISOString();
-      const ped = { id: uid('pd_'), numero: db.seq.pedido, criadoEm: iso, origem: origens[k % 6], clienteId: cli.id, cliente: { nome: cli.nome, whatsapp: cli.whatsapp, email: '' }, itens: its, subtotal: total, desconto: 0, cupom: '', total, entrega: { tipo: k % 2 ? 'visita' : 'retirada' }, pagamento: { metodo: met, parcelas: met === 'credito' ? 3 : 1, status: 'aprovado', pagoEm: iso, taxa }, status: 'entregue', vendedoraId: vend, linhaTempo: [{ ts: iso, txt: 'Pedido de demonstração' }], demo: true };
-      if (k < 3) {
-        ped.origem = 'site'; ped.status = k === 2 ? 'separado' : 'confirmado';
-        ped.entrega = { tipo: k === 1 ? 'retirada' : 'visita', data: addDias(hojeISO(), k ? 1 : 0), hora: ['16:00', '10:00', '18:00'][k], endereco: k === 1 ? '' : ['Rua das Acácias, 45', '', 'Av. das Embaúbas, 1200'][k], bairro: ['Centro', '', 'Jardim Botânico'][k] };
-        db.agenda.push({ id: uid('ag_'), criadoEm: iso, tipo: ped.entrega.tipo, data: ped.entrega.data, hora: ped.entrega.hora, clienteId: cli.id, cliente: cli.nome, whatsapp: cli.whatsapp, endereco: ped.entrega.endereco, bairro: ped.entrega.bairro, vendedoraId: vend, pedidoId: ped.id, status: 'agendado', demo: true });
-      }
-      db.pedidos.push(ped);
-      db.lancamentos.push({ id: uid('lc_'), criadoEm: iso, tipo: 'receita', categoria: 'Vendas', descricao: 'Venda pedido #' + ped.numero + ' — ' + cli.nome, valor: total, data: iso.slice(0, 10), status: 'pago', pedidoId: ped.id, forma: met, auto: true, demo: true });
-      if (taxa) db.lancamentos.push({ id: uid('lc_'), criadoEm: iso, tipo: 'despesa', categoria: 'Taxas de pagamento', descricao: 'Taxa — pedido #' + ped.numero, valor: taxa, data: iso.slice(0, 10), status: 'pago', pedidoId: ped.id, auto: true, demo: true });
-      gerarCertificados(ped);
-    }
-    const desp = [['Embalagens e caixinhas', 'Embalagens', 180], ['Impulsionamento Instagram', 'Marketing', 150], ['Combustível visitas', 'Transporte', 120], ['Plano de hospedagem do site', 'Tecnologia', 50]];
-    desp.forEach((d, i) => db.lancamentos.push({ id: uid('lc_'), criadoEm: agoraISO(), tipo: 'despesa', categoria: d[1], descricao: d[0], valor: d[2], data: addDias(hojeISO(), -i * 6), status: 'pago', demo: true }));
-    db.lancamentos.push({ id: uid('lc_'), criadoEm: agoraISO(), tipo: 'despesa', categoria: 'Fornecedores', descricao: 'Reposição de peças (a pagar)', valor: 850, data: addDias(hojeISO(), 8), vencimento: addDias(hojeISO(), 8), status: 'pendente', demo: true });
-    db.agenda.push({ id: uid('ag_'), criadoEm: agoraISO(), tipo: 'visita', data: addDias(hojeISO(), 1), hora: '10:00', clienteId: clis[0].id, cliente: clis[0].nome, whatsapp: clis[0].whatsapp, endereco: 'Rua das Flores, 120', bairro: 'Centro', vendedoraId: vend, status: 'agendado', obs: 'Quer ver anéis aro 16', demo: true });
-    db.cupons.push({ id: uid('cp_'), criadoEm: agoraISO(), codigo: 'BEMVINDA10', tipo: 'pct', valor: 10, minimo: 100, validade: addDias(hojeISO(), 60), limite: 100, usos: 3, ativo: true, demo: true });
-    auditar('Dados de demonstração carregados', '');
-    salvar();
-  }
-  function apagarDemonstracao() {
-    ['produtos', 'clientes', 'pedidos', 'lancamentos', 'agenda', 'cupons'].forEach((k) => { db[k] = db[k].filter((x) => !x.demo); });
-    const ids = new Set(db.pedidos.map((p) => p.id));
-    db.certificados = db.certificados.filter((c) => ids.has(c.pedidoId));
-    db.fornecedores = db.fornecedores.filter((f) => f.nome !== 'Fornecedor Teste Prata');
-    auditar('Dados de demonstração removidos', ''); salvar();
-  }
-
   /* ---------------- backup ---------------- */
   const exportar = () => JSON.stringify(db, null, 1);
   function importar(json) { const d = JSON.parse(json); if (!d || !d.config || !Array.isArray(d.produtos)) throw new Error('Arquivo de backup inválido'); if (adaptador) { db = normalizar(d); salvar(); return; } localStorage.setItem(KEY, JSON.stringify(d)); db = carregar(); salvar(); }
@@ -548,7 +486,7 @@
     upsertCliente, statsCliente, validarCupom, horariosDoDia, slotsDisponiveis, proximosDiasComHorario,
     criarPedido, pagarPedido, mudarStatusPedido, cancelarPedido, expirarPendentes, gerarCertificados, acharCertificado,
     pedidosPagos, kpis, inicioMes, fimMes, datasComemorativas, proximasDatas,
-    carregarDemonstracao, apagarDemonstracao, exportar, importar, zerarTudo
+    exportar, importar, zerarTudo
   };
   if (typeof module === 'object' && module.exports) module.exports = global.LX;
 })(typeof window !== 'undefined' ? window : globalThis);

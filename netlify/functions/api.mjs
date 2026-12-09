@@ -17,7 +17,7 @@ const hora = (v) => { const s = String(v || ''); if (!/^\d{2}:\d{2}$/.test(s)) t
 const idSeguro = (v, prefixo) => { const s = String(v || ''); if (!/^[a-z]{2}_[a-z0-9]{6,40}$/i.test(s) || (prefixo && !s.startsWith(prefixo))) throw falha('Identificador inválido.'); return s; };
 const urlBase = (req) => env('URL') || new URL(req.url).origin;
 const simulado = () => !mpAtivo();
-const podeSimular = () => simulado() || env('MODO_TESTE') === 'true';
+const podeSimular = () => simulado(); // com Mercado Pago ativo nunca se simula pagamento (evita aprovar pedido sem pagar)
 
 function itensValidos(itens) {
   if (!Array.isArray(itens) || !itens.length || itens.length > 30) throw falha('Sacola inválida.');
@@ -40,6 +40,19 @@ async function carregarVenda(t, fs, { itens, cupom, foneCli, data }) {
 const auditar = (fs, usuario, acao, detalhe) => { const a = { id: LX.uid('au_'), ts: LX.agoraISO(), usuario, acao, detalhe: String(detalhe || '') }; return fs.doc('auditoria/' + a.id).set(a); };
 const resumoPedido = (p) => ({ id: p.id, numero: p.numero, total: p.total, subtotal: p.subtotal, desconto: p.desconto, status: p.status, pagamento: { status: p.pagamento.status, metodo: p.pagamento.metodo, parcelas: p.pagamento.parcelas }, entrega: { tipo: p.entrega.tipo, data: p.entrega.data || '', hora: p.entrega.hora || '' }, itens: p.itens.map((i) => ({ nome: i.nome, qtd: i.qtd, tamanho: i.tamanho, preco: i.preco })) });
 const MSG_RECUSA = { cc_rejected_insufficient_amount: 'Saldo/limite insuficiente no cartão.', cc_rejected_bad_filled_security_code: 'Código de segurança (CVV) incorreto.', cc_rejected_bad_filled_date: 'Data de validade incorreta.', cc_rejected_bad_filled_other: 'Confira os dados do cartão.', cc_rejected_call_for_authorize: 'O banco pediu autorização: ligue para o seu banco e tente de novo.', cc_rejected_card_disabled: 'Cartão desativado — fale com o seu banco.', cc_rejected_duplicated_payment: 'Pagamento duplicado — você já pagou este valor.', cc_rejected_high_risk: 'Pagamento recusado pela análise de segurança. Tente o Pix.', cc_rejected_max_attempts: 'Limite de tentativas atingido. Tente outro cartão ou o Pix.' };
+
+
+/* conta principal: só ela cria/edita usuários e redefine senhas */
+async function exigirPrincipal(req) {
+  const eu = await equipe(req); const { fs } = fb();
+  let p = lista(await fs.collection('usuarios').where('principal', '==', true).limit(1).get())[0];
+  if (!p) { // instalações antigas: a administradora mais antiga vira a principal
+    const donas = lista(await fs.collection('usuarios').where('papel', '==', 'dona').get()).sort((a, b) => String(a.criadoEm || '').localeCompare(String(b.criadoEm || '')));
+    p = donas[0]; if (p) await fs.doc('usuarios/' + p.id).set({ principal: true }, { merge: true });
+  }
+  if (!p || p.id !== eu.id) throw falha('Somente a administradora principal pode gerenciar usuários e senhas.', 403);
+  return eu;
+}
 
 const ACOES = {
   /* ================= PÚBLICAS (vitrine) ================= */
@@ -171,6 +184,10 @@ const ACOES = {
   },
 
   /* ================= INSTALAÇÃO (uma única vez) ================= */
+  async instalado() {
+    const { fs } = fb();
+    return { instalado: !(await fs.collection('usuarios').limit(1).get()).empty };
+  },
   async instalar(b) {
     const chave = env('CHAVE_INSTALACAO'); if (!chave || chave.length < 12) throw falha('Defina a variável CHAVE_INSTALACAO (12+ caracteres) no Netlify.', 403);
     if (!iguais(String(b.chave || ''), chave)) throw falha('Chave de instalação incorreta.', 403);
@@ -182,7 +199,7 @@ const ACOES = {
     const cfgAtual = dadosDe(await fs.doc('sistema/config').get());
     const cfg = LX.normalizar({ config: cfgAtual || {} }).config; if (b.nomeLoja) cfg.marca.nome = opc(b.nomeLoja, 40);
     const batch = fs.batch();
-    batch.set(fs.doc('usuarios/' + u.uid), { id: u.uid, criadoEm: LX.agoraISO(), nome, usuario, papel: 'dona', mods: LX.TODOS_MODULOS.slice(), verTudo: true, comissao: 0, ativo: true, trocarSenha: false });
+    batch.set(fs.doc('usuarios/' + u.uid), { id: u.uid, criadoEm: LX.agoraISO(), nome, usuario, papel: 'dona', principal: true, mods: LX.TODOS_MODULOS.slice(), verTudo: true, comissao: 0, ativo: true, trocarSenha: false });
     if (!cfgAtual) { batch.set(fs.doc('sistema/config'), cfg); batch.set(fs.doc('publico/config'), LX.configPublica(cfg)); batch.set(fs.doc('sistema/seq'), { pedido: 1000 }); }
     const au = { id: LX.uid('au_'), ts: LX.agoraISO(), usuario: nome, acao: 'Sistema instalado na nuvem', detalhe: 'Conta administradora criada' }; batch.set(fs.doc('auditoria/' + au.id), au);
     await batch.commit();
@@ -221,7 +238,7 @@ const ACOES = {
   },
 
   async 'usuarios.criar'(b, req) {
-    const eu = await equipe(req, 'usuarios'); const { fs, auth } = fb();
+    const eu = await exigirPrincipal(req); const { fs, auth } = fb();
     const nome = txt(b.nome, 3, 80, 'Nome'); const usuario = LX.norm(txt(b.usuario, 3, 30, 'Usuário')); if (!/^[a-z0-9._-]{3,30}$/.test(usuario)) throw falha('Usuário: 3 a 30 caracteres, sem espaços.');
     const senha = String(b.senha || ''); if (senha.length < 8 || !/[a-z]/i.test(senha) || !/\d/.test(senha)) throw falha('Senha: mínimo 8 caracteres, com letras e números.');
     const papel = Object.keys(LX.PAPEIS).includes(b.papel) ? b.papel : 'vendedora';
@@ -235,9 +252,10 @@ const ACOES = {
   },
 
   async 'usuarios.atualizar'(b, req) {
-    const eu = await equipe(req, 'usuarios'); const { fs, auth } = fb();
+    const eu = await exigirPrincipal(req); const { fs, auth } = fb();
     const uid = String(b.uid || ''); const alvo = dadosDe(await fs.doc('usuarios/' + uid).get()); if (!alvo) throw falha('Usuário não encontrado.', 404);
     const proprio = uid === eu.id;
+    if (alvo.principal && !proprio) throw falha('A conta principal não pode ser alterada por outra pessoa.', 403);
     const papel = proprio ? alvo.papel : (Object.keys(LX.PAPEIS).includes(b.papel) ? b.papel : alvo.papel);
     const ativo = proprio ? true : b.ativo !== false;
     if ((papel === 'dona' || alvo.papel === 'dona') && eu.papel !== 'dona') throw falha('Só a administradora altera administradoras.', 403);
@@ -250,7 +268,7 @@ const ACOES = {
   },
 
   async 'usuarios.senha'(b, req) {
-    const eu = await equipe(req, 'usuarios'); const { fs, auth } = fb();
+    const eu = await exigirPrincipal(req); const { fs, auth } = fb();
     const uid = String(b.uid || ''); const alvo = dadosDe(await fs.doc('usuarios/' + uid).get()); if (!alvo) throw falha('Usuário não encontrado.', 404);
     if (alvo.papel === 'dona' && eu.papel !== 'dona') throw falha('Sem permissão.', 403);
     const senha = String(b.senha || ''); if (senha.length < 8 || !/[a-z]/i.test(senha) || !/\d/.test(senha)) throw falha('Senha fraca.');

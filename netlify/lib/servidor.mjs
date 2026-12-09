@@ -19,7 +19,10 @@ export const DOMINIO_EMAIL = () => env('DOMINIO_EMAIL') || 'equipe.ydsemijoias.a
 export function fb() {
   if (globalThis.__TESTE_FB) return globalThis.__TESTE_FB; // usado só nos testes automáticos
   if (!admin.apps.length) {
-    const pk = env('FIREBASE_PRIVATE_KEY').replace(/\\n/g, '\n');
+    const bruto = (env('FIREBASE_PRIVATE_KEY') || '').replace(/\\n/g, '\n');
+    // tolera colagens com sobras (ex.: 'private_key": "' antes ou '",' depois)
+    const achado = bruto.match(/-----BEGIN PRIVATE KEY-----[\s\S]*?-----END PRIVATE KEY-----/);
+    const pk = achado ? achado[0] + '\n' : bruto;
     if (!pk || !env('FIREBASE_PROJECT_ID') || !env('FIREBASE_CLIENT_EMAIL')) throw falha('Servidor sem credenciais do Firebase (variáveis do Netlify).', 500, true);
     admin.initializeApp({ credential: admin.credential.cert({ projectId: env('FIREBASE_PROJECT_ID'), clientEmail: env('FIREBASE_CLIENT_EMAIL'), privateKey: pk }) });
     admin.firestore().settings({ ignoreUndefinedProperties: true });
