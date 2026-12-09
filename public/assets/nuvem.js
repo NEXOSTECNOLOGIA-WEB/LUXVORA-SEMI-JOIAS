@@ -1,0 +1,136 @@
+/* ===================================================================
+   Camada de nuvem (Firebase) — ativa só quando nuvem-config.js tem
+   apiKey. Vitrine: lê catálogo público e usa a API do servidor.
+   Gestão: login Firebase, dados ao vivo e gravação por diferença.
+   =================================================================== */
+(function () {
+  'use strict';
+  const C = window.NUVEM_CONFIG || {};
+  const N = window.Nuvem = { ativa: !!window.LX_NUVEM };
+  if (!N.ativa) return;
+  if (!window.firebase) { console.error('SDK do Firebase não carregou'); N.ativa = false; return; }
+  firebase.initializeApp(C.firebase);
+  const fs = firebase.firestore(); const auth = firebase.auth();
+  N.fs = fs; N.auth = auth;
+  Object.defineProperty(N, 'mpPublicKey', { get: () => C.mpPublicKey || (LX.config.pagamento && LX.config.pagamento.mpPublicKey) || '' });
+  function carregarMP() { if (!N.mpPublicKey || window.MercadoPago || document.getElementById('sdkMP')) return; const s = document.createElement('script'); s.id = 'sdkMP'; s.src = 'https://sdk.mercadopago.com/js/v2'; document.head.appendChild(s); }
+
+  /* ---------- utilidades ---------- */
+  const estavel = (v) => { if (Array.isArray(v)) return '[' + v.map(estavel).join(',') + ']'; if (v && typeof v === 'object') return '{' + Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => JSON.stringify(k) + ':' + estavel(v[k])).join(',') + '}'; return JSON.stringify(v === undefined ? null : v); };
+  const limpo = (x) => JSON.parse(JSON.stringify(x));
+  N.email = (u) => LX.norm(u).replace(/[^a-z0-9._-]/g, '') + '@' + (C.dominioEmail || 'equipe.ydsemijoias.app');
+  N.api = async function (acao, dados) {
+    const h = { 'Content-Type': 'application/json' }; const u = auth.currentUser;
+    if (u) h.Authorization = 'Bearer ' + (await u.getIdToken());
+    let r; try { r = await fetch('/api', { method: 'POST', headers: h, body: JSON.stringify(Object.assign({ acao }, dados || {})) }); } catch (e) { throw new Error('Sem conexão com o servidor. Verifique a internet.'); }
+    let j = {}; try { j = await r.json(); } catch (e) { /* */ }
+    if (!r.ok) { const e = new Error(j.erro || ('Erro ' + r.status)); e.status = r.status; throw e; }
+    return j;
+  };
+
+  /* ================= VITRINE ================= */
+  N.atualizarHorarios = async function () {
+    try { const r = await N.api('disponibilidade'); N.horarios = r.dias || {}; } catch (e) { N.horarios = N.horarios || {}; }
+    LX.slotsDisponiveis = (iso) => (N.horarios[iso] || []).slice();
+    LX.proximosDiasComHorario = (n) => Object.keys(N.horarios).filter((k) => N.horarios[k].length).sort().slice(0, n);
+  };
+  N.iniciarVitrine = async function () {
+    const [cfg, cat] = await Promise.all([fs.doc('publico/config').get(), fs.collection('catalogo').where('ativo', '==', true).get()]);
+    LX.substituirDb({ config: cfg.exists ? cfg.data() : {}, produtos: cat.docs.map((d) => d.data()) }, true);
+    const enviadas = {};
+    LX.usarAdaptador({ salvar(db) { clearTimeout(N._tc); N._tc = setTimeout(() => { (db.conversas || []).slice(0, 2).forEach((c) => { const js = JSON.stringify(c); if (enviadas[c.id] !== js) { enviadas[c.id] = js; N.api('conversa', { conversa: c }).catch(() => {}); } }); }, 1500); } });
+    N.atualizarHorarios();
+    carregarMP();
+    fs.collection('catalogo').where('ativo', '==', true).onSnapshot((s) => { const db = LX.db; db.produtos = s.docs.map((d) => d.data()); LX.substituirDb(db); }, () => {});
+    fs.doc('publico/config').onSnapshot((d) => { if (d.exists) { const db = LX.db; db.config = d.data(); LX.substituirDb(db); } }, () => {});
+  };
+  N.certificado = async (cod) => { const d = await fs.doc('certificados/' + String(cod).trim().toUpperCase()).get(); return d.exists ? d.data() : null; };
+
+  /* ================= GESTÃO ================= */
+  const COLS = ['usuarios', 'produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'lancamentos', 'movimentos', 'cupons', 'certificados', 'posts', 'conversas', 'auditoria', 'leads'];
+  const LIMITE = { auditoria: ['ts', 600], movimentos: ['ts', 1500], conversas: ['criadoEm', 300] };
+  const APAGAVEIS = ['produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'cupons', 'lancamentos', 'posts', 'certificados', 'leads'];
+  const DOCS = { config: 'sistema/config', seq: 'sistema/seq', acoesFeitas: 'sistema/acoes' };
+  const idDe = (c, x) => (c === 'certificados' ? (x.id || x.codigo) : x.id);
+  let dados = {}; let servidor = {}; let ultimo = {}; let cancelar = []; let fila = Promise.resolve(); let tNotif;
+
+  N.entrar = async function (usuario, senha, lembrar) {
+    await auth.setPersistence(lembrar ? firebase.auth.Auth.Persistence.LOCAL : firebase.auth.Auth.Persistence.SESSION);
+    try { await auth.signInWithEmailAndPassword(N.email(usuario), senha); }
+    catch (e) {
+      const m = { 'auth/too-many-requests': 'Muitas tentativas. Aguarde alguns minutos e tente de novo.', 'auth/user-disabled': 'Usuário desativado. Fale com a administradora.', 'auth/network-request-failed': 'Sem conexão com a internet.' };
+      throw new Error(m[e.code] || 'Usuário ou senha incorretos.');
+    }
+  };
+  N.sair = async function () { cancelar.forEach((f) => { try { f(); } catch (e) { /* */ } }); cancelar = []; dados = {}; servidor = {}; ultimo = {}; await auth.signOut().catch(() => {}); };
+  N.aoAutenticar = (cb) => auth.onAuthStateChanged(cb);
+  N.usuarioAtual = () => auth.currentUser;
+
+  function notificar() { clearTimeout(tNotif); tNotif = setTimeout(() => { const db = LX.db; Object.keys(dados).forEach((c) => { db[c] = dados[c]; }); LX.substituirDb(db); }, 120); }
+  function igualAoLocal(c, arr) {
+    const loc = LX.db[c]; if (c in DOCS) return estavel(loc) === estavel(arr);
+    if (!Array.isArray(loc) || loc.length !== arr.length) return false;
+    const m = new Map(loc.map((x) => [idDe(c, x), estavel(x)]));
+    return arr.every((x) => m.get(idDe(c, x)) === estavel(x));
+  }
+  N.carregarGestao = function () {
+    return new Promise((ok) => {
+      const pend = new Set(COLS.concat(Object.keys(DOCS)));
+      const pronto = (k) => { if (pend.has(k)) { pend.delete(k); if (!pend.size) { LX.substituirDb(Object.assign({}, dados), true); LX.usarAdaptador({ salvar: (db) => { fila = fila.then(() => gravar(db)).catch(erroGravar); } }); ok(); } return true; } return false; };
+      COLS.forEach((c) => {
+        let q = fs.collection(c); if (LIMITE[c]) q = q.orderBy(LIMITE[c][0], 'desc').limit(LIMITE[c][1]);
+        cancelar.push(q.onSnapshot((s) => {
+          const arr = s.docs.map((d) => d.data()); dados[c] = arr;
+          servidor[c] = new Map(arr.map((x) => [idDe(c, x), estavel(x)])); ultimo[c] = new Map(servidor[c]);
+          if (!pronto(c) && !igualAoLocal(c, arr)) notificar();
+        }, (e) => { console.warn('sem acesso a', c, e.code); dados[c] = []; servidor[c] = new Map(); ultimo[c] = new Map(); pronto(c); }));
+      });
+      Object.entries(DOCS).forEach(([k, caminho]) => {
+        cancelar.push(fs.doc(caminho).onSnapshot((d) => {
+          const v = d.exists ? d.data() : (k === 'seq' ? { pedido: 1000 } : k === 'config' ? undefined : {}); if (v !== undefined) dados[k] = v;
+          servidor[k] = estavel(v); ultimo[k] = servidor[k];
+          if (!pronto(k) && v !== undefined && !igualAoLocal(k, v)) notificar();
+        }, () => { servidor[k] = ''; ultimo[k] = ''; pronto(k); }));
+      });
+    });
+  };
+  async function gravar(db) {
+    const ops = [];
+    COLS.forEach((c) => {
+      if (c === 'usuarios' || c === 'conversas') return;
+      const ult = ultimo[c] || (ultimo[c] = new Map()); const vistos = new Set();
+      (db[c] || []).forEach((x) => {
+        const id = idDe(c, x); if (!id) return; vistos.add(String(id)); const js = estavel(x);
+        if (ult.get(id) !== js) { ops.push({ t: 'set', c, id: String(id), x: limpo(x), antes: ult.get(id) }); ult.set(id, js); }
+      });
+      if (APAGAVEIS.includes(c) && !LIMITE[c]) [...ult.keys()].forEach((id) => { if (!vistos.has(String(id))) { ops.push({ t: 'del', c, id: String(id) }); ult.delete(id); } });
+    });
+    Object.entries(DOCS).forEach(([k, caminho]) => { if (db[k] === undefined) return; const js = estavel(db[k]); if (ultimo[k] !== js) { ops.push({ t: 'doc', caminho, x: limpo(db[k]), k }); ultimo[k] = js; } });
+    if (!ops.length) return;
+    const inc = firebase.firestore.FieldValue.increment;
+    for (let i = 0; i < ops.length; i += 200) {
+      const b = fs.batch();
+      ops.slice(i, i + 200).forEach((o) => {
+        if (o.t === 'del') { b.delete(fs.collection(o.c).doc(o.id)); if (o.c === 'produtos') b.delete(fs.collection('catalogo').doc(o.id)); return; }
+        if (o.t === 'doc') { b.set(fs.doc(o.caminho), o.x); if (o.k === 'config') b.set(fs.doc('publico/config'), limpo(LX.configPublica(o.x))); return; }
+        if (o.c === 'produtos') {
+          const ant = o.antes ? JSON.parse(o.antes) : null; const d = Object.assign({}, o.x); const cat = limpo(LX.paraCatalogo(o.x));
+          if (ant && (ant.estoque || 0) !== (o.x.estoque || 0)) { const delta = (o.x.estoque || 0) - (ant.estoque || 0); d.estoque = inc(delta); cat.estoque = inc(delta); }
+          b.set(fs.collection('produtos').doc(o.id), d, { merge: true }); b.set(fs.collection('catalogo').doc(o.id), cat, { merge: true }); return;
+        }
+        b.set(fs.collection(o.c).doc(o.id), o.x);
+      });
+      await b.commit();
+    }
+  }
+  function erroGravar(e) {
+    console.error('Falha ao salvar na nuvem', e);
+    const msg = e && e.code === 'permission-denied' ? 'Você não tem permissão para esta alteração — ela foi desfeita.' : 'Não foi possível salvar na nuvem. Verifique a internet — a alteração foi desfeita.';
+    if (window.G && G.toast) G.toast(msg, 'er'); else alert(msg);
+    Object.keys(servidor).forEach((k) => { ultimo[k] = servidor[k] instanceof Map ? new Map(servidor[k]) : servidor[k]; });
+    notificarForcado();
+  }
+  function notificarForcado() { const db = LX.db; Object.keys(dados).forEach((c) => { db[c] = dados[c]; }); LX.substituirDb(db); }
+  N.esperarPedido = async (id, ms = 8000) => { const ate = Date.now() + ms; while (Date.now() < ate) { if (LX.achar('pedidos', id)) return true; await new Promise((r) => setTimeout(r, 250)); } return false; };
+  N.enviarFoto = async (dataUrl) => (await N.api('foto', { dataUrl })).url;
+})();

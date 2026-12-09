@@ -1,0 +1,284 @@
+/* ===================================================================
+   API única da loja — POST /api  { acao: '...', ...dados }
+   Ações públicas (vitrine) e ações da equipe (exigem login Firebase).
+   Toda regra de preço, estoque, cupom e horário é recalculada aqui:
+   o navegador nunca decide valores.
+   =================================================================== */
+import { getStore } from '@netlify/blobs';
+import { LX, env, fb, falha, json, foto, gravarDiff, dadosDe, lista, equipe, iguais, mp, mpAtivo, aprovarPagamento, cancelarNoServidor, DOMINIO_EMAIL } from '../lib/servidor.mjs';
+
+/* ---------- validação ---------- */
+const txt = (v, min, max, nome) => { const s = String(v == null ? '' : v).trim(); if (s.length < min || s.length > max) throw falha(`${nome} inválido.`); return s; };
+const opc = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
+const fone = (v) => { const d = LX.soDigitos(v); if (d.length < 10 || d.length > 13) throw falha('WhatsApp inválido.'); return d; };
+const email = (v, obrig) => { const s = opc(v, 120).toLowerCase(); if (!s && !obrig) return ''; if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(s)) throw falha('E-mail inválido.'); return s; };
+const dataISO = (v) => { const s = String(v || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) throw falha('Data inválida.'); return s; };
+const hora = (v) => { const s = String(v || ''); if (!/^\d{2}:\d{2}$/.test(s)) throw falha('Horário inválido.'); return s; };
+const idSeguro = (v, prefixo) => { const s = String(v || ''); if (!/^[a-z]{2}_[a-z0-9]{6,40}$/i.test(s) || (prefixo && !s.startsWith(prefixo))) throw falha('Identificador inválido.'); return s; };
+const urlBase = (req) => env('URL') || new URL(req.url).origin;
+const simulado = () => !mpAtivo();
+const podeSimular = () => simulado() || env('MODO_TESTE') === 'true';
+
+function itensValidos(itens) {
+  if (!Array.isArray(itens) || !itens.length || itens.length > 30) throw falha('Sacola inválida.');
+  return itens.map((i) => ({ produtoId: idSeguro(i.produtoId, 'pr_'), qtd: Math.max(1, Math.min(20, Math.floor(Number(i.qtd) || 1))), tamanho: opc(i.tamanho, 6), preco: i.preco }));
+}
+
+/* carrega no núcleo só o que a venda precisa, dentro da transação */
+async function carregarVenda(t, fs, { itens, cupom, foneCli, data }) {
+  const ids = [...new Set(itens.map((i) => i.produtoId))];
+  const prods = (await t.getAll(...ids.map((id) => fs.doc('produtos/' + id)))).filter((s) => s.exists).map((s) => s.data());
+  if (prods.length !== ids.length) throw falha('Uma das peças não está mais disponível. Atualize a página.', 409);
+  const cfg = dadosDe(await t.get(fs.doc('sistema/config'))) || {};
+  const seq = dadosDe(await t.get(fs.doc('sistema/seq'))) || { pedido: 1000 };
+  const cupons = cupom ? lista(await t.get(fs.collection('cupons').where('codigo', '==', cupom).limit(1))) : [];
+  const clientes = foneCli ? lista(await t.get(fs.collection('clientes').where('fone', '==', foneCli).limit(1))) : [];
+  const agenda = data ? lista(await t.get(fs.collection('agenda').where('data', '==', data))) : [];
+  LX.substituirDb({ config: cfg, seq, produtos: prods, cupons, clientes, agenda }, true);
+  return prods;
+}
+const auditar = (fs, usuario, acao, detalhe) => { const a = { id: LX.uid('au_'), ts: LX.agoraISO(), usuario, acao, detalhe: String(detalhe || '') }; return fs.doc('auditoria/' + a.id).set(a); };
+const resumoPedido = (p) => ({ id: p.id, numero: p.numero, total: p.total, subtotal: p.subtotal, desconto: p.desconto, status: p.status, pagamento: { status: p.pagamento.status, metodo: p.pagamento.metodo, parcelas: p.pagamento.parcelas }, entrega: { tipo: p.entrega.tipo, data: p.entrega.data || '', hora: p.entrega.hora || '' }, itens: p.itens.map((i) => ({ nome: i.nome, qtd: i.qtd, tamanho: i.tamanho, preco: i.preco })) });
+const MSG_RECUSA = { cc_rejected_insufficient_amount: 'Saldo/limite insuficiente no cartão.', cc_rejected_bad_filled_security_code: 'Código de segurança (CVV) incorreto.', cc_rejected_bad_filled_date: 'Data de validade incorreta.', cc_rejected_bad_filled_other: 'Confira os dados do cartão.', cc_rejected_call_for_authorize: 'O banco pediu autorização: ligue para o seu banco e tente de novo.', cc_rejected_card_disabled: 'Cartão desativado — fale com o seu banco.', cc_rejected_duplicated_payment: 'Pagamento duplicado — você já pagou este valor.', cc_rejected_high_risk: 'Pagamento recusado pela análise de segurança. Tente o Pix.', cc_rejected_max_attempts: 'Limite de tentativas atingido. Tente outro cartão ou o Pix.' };
+
+const ACOES = {
+  /* ================= PÚBLICAS (vitrine) ================= */
+  async disponibilidade() {
+    const { fs } = fb(); const h = LX.hojeISO();
+    const cfg = dadosDe(await fs.doc('sistema/config').get()) || {};
+    const ag = lista(await fs.collection('agenda').where('data', '>=', h).where('data', '<=', LX.addDias(h, 45)).get());
+    LX.substituirDb({ config: cfg, agenda: ag }, true);
+    const dias = {}; LX.proximosDiasComHorario(14).forEach((iso) => { dias[iso] = LX.slotsDisponiveis(iso); });
+    return { dias };
+  },
+
+  async cupom(b) {
+    const { fs } = fb(); const cod = opc(b.codigo, 30).toUpperCase().replace(/\s/g, ''); if (!cod) throw falha('Informe o cupom.');
+    LX.substituirDb({ cupons: lista(await fs.collection('cupons').where('codigo', '==', cod).limit(1).get()) }, true);
+    const v = LX.validarCupom(cod, Math.max(0, Number(b.subtotal) || 0));
+    return { ok: v.ok, desconto: v.desconto || 0, msg: v.msg, codigo: v.ok ? v.cupom.codigo : '' };
+  },
+
+  async checkout(b, req) {
+    const { fs } = fb();
+    const cli = { nome: txt(b.cliente && b.cliente.nome, 3, 80, 'Nome'), whatsapp: opc(b.cliente.whatsapp, 20), email: email(b.cliente.email, !simulado()), aniversario: /^\d{4}-\d{2}-\d{2}$/.test(b.cliente.aniversario || '') ? b.cliente.aniversario : '', consentimento: true };
+    const foneCli = fone(cli.whatsapp); if (!b.cliente.consentimento) throw falha('É preciso autorizar o uso dos dados.');
+    const itens = itensValidos(b.itens).map((i) => ({ produtoId: i.produtoId, qtd: i.qtd, tamanho: i.tamanho }));
+    const tipo = b.entrega && b.entrega.tipo === 'visita' ? 'visita' : 'retirada';
+    const entrega = { tipo, endereco: tipo === 'visita' ? txt(b.entrega.endereco, 5, 150, 'Endereço') : '', bairro: opc(b.entrega.bairro, 60), data: b.entrega.data ? dataISO(b.entrega.data) : '', hora: b.entrega.hora ? hora(b.entrega.hora) : '', obs: opc(b.entrega.obs, 300) };
+    const metodo = b.pagamento && b.pagamento.metodo === 'credito' ? 'credito' : 'pix';
+    const cartao = b.cartao || null;
+    if (metodo === 'credito' && !simulado() && !(cartao && cartao.token)) throw falha('Dados do cartão ausentes.');
+    const parcelas = Math.max(1, Math.min(12, Math.floor(Number((cartao && cartao.installments) || (b.pagamento && b.pagamento.parcelas)) || 1)));
+    const cupom = opc(b.cupom, 30).toUpperCase().replace(/\s/g, '');
+
+    const ped = await fs.runTransaction(async (t) => {
+      const prods = await carregarVenda(t, fs, { itens, cupom, foneCli, data: entrega.data });
+      const cfg = LX.config;
+      if (prods.some((p) => p.ativo === false)) throw falha('Uma das peças saiu da vitrine. Atualize a página.', 409);
+      if (tipo === 'visita' && !cfg.atendimento.visitas) throw falha('Entrega em casa indisponível no momento.');
+      if (tipo === 'retirada' && !cfg.atendimento.retirada) throw falha('Retirada indisponível no momento.');
+      if (metodo === 'pix' && !cfg.pagamento.pix) throw falha('Pix indisponível.'); if (metodo === 'credito' && !cfg.pagamento.cartao) throw falha('Cartão indisponível.');
+      if (entrega.data && !LX.slotsDisponiveis(entrega.data).includes(entrega.hora)) throw falha('Esse horário acabou de ser reservado. Volte e escolha outro.', 409);
+      const antes = foto(LX.db); let p;
+      try { p = LX.criarPedido({ origem: 'site', cliente: cli, itens, cupom, entrega, pagamento: { metodo, parcelas } }); } catch (e) { throw falha(e.message, 409); }
+      if (b.totalEsperado != null && Math.abs(p.total - Number(b.totalEsperado)) > 0.01) throw falha('Os valores foram atualizados. Revise sua sacola e tente de novo.', 409);
+      p.pagamento.email = cli.email;
+      gravarDiff(t, fs, antes, LX.db);
+      return JSON.parse(JSON.stringify(p));
+    });
+
+    if (simulado()) return { pedido: resumoPedido(ped), modo: 'teste' };
+    const nomeLoja = (LX.config.marca && LX.config.marca.nome) || 'Loja';
+    const base = { transaction_amount: ped.total, description: `Pedido #${ped.numero} - ${nomeLoja}`.slice(0, 120), external_reference: ped.id, notification_url: urlBase(req) + '/api/webhook-mp' };
+    try {
+      if (metodo === 'pix') {
+        const pay = await mp('POST', '/v1/payments', Object.assign({}, base, { payment_method_id: 'pix', payer: { email: cli.email, first_name: cli.nome.split(' ')[0] } }), ped.id + '-pix');
+        const td = (pay.point_of_interaction && pay.point_of_interaction.transaction_data) || {};
+        await fs.doc('pedidos/' + ped.id).set({ pagamento: { mpId: String(pay.id), pixCopiaCola: td.qr_code || '' } }, { merge: true });
+        return { pedido: resumoPedido(ped), pix: { qr: td.qr_code || '', qrBase64: td.qr_code_base64 || '', ticket: td.ticket_url || '' } };
+      }
+      const pay = await mp('POST', '/v1/payments', Object.assign({}, base, { token: String(cartao.token), installments: parcelas, payment_method_id: opc(cartao.payment_method_id, 40), issuer_id: cartao.issuer_id || undefined, payer: { email: email((cartao.payer && cartao.payer.email) || cli.email, true), identification: cartao.payer && cartao.payer.identification ? { type: opc(cartao.payer.identification.type, 10), number: opc(cartao.payer.identification.number, 20) } : undefined } }), ped.id + '-card');
+      if (pay.status === 'approved') { const p = await aprovarPagamento(ped.id, pay); return { pedido: resumoPedido(p), cartao: 'aprovado' }; }
+      if (pay.status === 'in_process' || pay.status === 'pending') { await fs.doc('pedidos/' + ped.id).set({ pagamento: { mpId: String(pay.id) } }, { merge: true }); return { pedido: resumoPedido(ped), cartao: 'analise' }; }
+      await cancelarNoServidor(ped.id, 'cartão recusado (' + (pay.status_detail || pay.status) + ')', 'Mercado Pago');
+      throw falha(MSG_RECUSA[pay.status_detail] || 'Pagamento recusado. Confira os dados ou tente o Pix.', 402);
+    } catch (e) {
+      if (e.status === 402) throw e;
+      await cancelarNoServidor(ped.id, 'falha ao iniciar pagamento', 'Sistema').catch(() => {});
+      throw falha(metodo === 'pix' ? 'Não foi possível gerar o Pix agora. Tente novamente em instantes.' : 'Não foi possível processar o cartão agora. Tente novamente ou use o Pix.', 502);
+    }
+  },
+
+  async status(b) {
+    const { fs } = fb(); const p = dadosDe(await fs.doc('pedidos/' + idSeguro(b.id, 'pd_')).get()); if (!p) throw falha('Pedido não encontrado.', 404);
+    return { pedido: resumoPedido(p) };
+  },
+
+  async simular(b) {
+    if (!podeSimular()) throw falha('Simulação desativada.', 403);
+    const p = await aprovarPagamento(idSeguro(b.id, 'pd_'), null); if (!p) throw falha('Pedido não encontrado.', 404);
+    return { pedido: resumoPedido(p) };
+  },
+
+  async acompanhar(b) {
+    const { fs } = fb(); const n = Math.floor(Number(LX.soDigitos(b.numero))); const f = LX.soDigitos(b.whatsapp);
+    if (!n || f.length < 10) throw falha('Informe o número do pedido e o WhatsApp.');
+    const p = lista(await fs.collection('pedidos').where('numero', '==', n).limit(1).get())[0];
+    if (!p || LX.soDigitos(p.cliente.whatsapp) !== f) throw falha('Pedido não encontrado. Confira os dados.', 404);
+    const certs = lista(await fs.collection('certificados').where('pedidoId', '==', p.id).get()).filter((c) => !c.revogado).map((c) => ({ codigo: c.codigo, produto: c.produto }));
+    return { pedido: resumoPedido(p), certificados: certs };
+  },
+
+  async agendar(b) {
+    const { fs } = fb();
+    const d = { nome: txt(b.nome, 3, 80, 'Nome'), whatsapp: opc(b.whatsapp, 20), endereco: txt(b.endereco, 5, 150, 'Endereço'), bairro: opc(b.bairro, 60), obs: opc(b.obs, 300) };
+    const f = fone(d.whatsapp); if (!b.consentimento) throw falha('Autorize o contato para confirmarmos.');
+    const data = b.data ? dataISO(b.data) : ''; const hr = b.hora ? hora(b.hora) : '';
+    await fs.runTransaction(async (t) => {
+      const cfg = dadosDe(await t.get(fs.doc('sistema/config'))) || {};
+      const clientes = lista(await t.get(fs.collection('clientes').where('fone', '==', f).limit(1)));
+      const agenda = data ? lista(await t.get(fs.collection('agenda').where('data', '==', data))) : [];
+      LX.substituirDb({ config: cfg, clientes, agenda }, true);
+      if (!LX.config.atendimento.visitas) throw falha('Atendimento em casa indisponível no momento.');
+      if (data && !LX.slotsDisponiveis(data).includes(hr)) throw falha('Esse horário acabou de ser reservado. Escolha outro.', 409);
+      const antes = foto(LX.db);
+      const cli = LX.upsertCliente({ nome: d.nome, whatsapp: d.whatsapp, endereco: d.endereco, bairro: d.bairro, consentimento: true, origem: 'site' });
+      LX.db.agenda.push({ id: LX.uid('ag_'), criadoEm: LX.agoraISO(), tipo: 'visita', data: data || LX.hojeISO(), hora: hr || 'a combinar', clienteId: cli.id, cliente: cli.nome, whatsapp: cli.whatsapp, endereco: d.endereco, bairro: d.bairro, vendedoraId: '', status: hr ? 'agendado' : 'solicitado', obs: d.obs, origem: 'site' });
+      LX.auditar('Visita solicitada pelo site', cli.nome + ' — ' + LX.dataBR(data) + ' ' + hr);
+      gravarDiff(t, fs, antes, LX.db);
+    });
+    return { ok: true };
+  },
+
+  async conversa(b) {
+    const c = b.conversa || {}; const id = idSeguro(c.id, 'cv_');
+    const msgs = (Array.isArray(c.mensagens) ? c.mensagens : []).slice(-80).map((m) => ({ de: m.de === 'cliente' ? 'cliente' : 'vora', txt: opc(m.txt, 500), ts: opc(m.ts, 30) }));
+    const doc = { id, criadoEm: opc(c.criadoEm, 30) || LX.agoraISO(), atualizadoEm: LX.agoraISO(), mensagens: msgs, intencoes: (c.intencoes || []).slice(0, 20).map((x) => opc(x, 40)), produtos: (c.produtos || []).slice(0, 20).map((x) => opc(x, 80)), cliente: { nome: opc(c.cliente && c.cliente.nome, 80), whatsapp: opc(c.cliente && c.cliente.whatsapp, 20) } };
+    const { fs } = fb(); await fs.doc('conversas/' + id).set(doc); return { ok: true };
+  },
+
+  async lead(b) {
+    const { fs } = fb(); const nome = txt(b.nome, 2, 80, 'Nome'); const f = fone(b.whatsapp); const motivo = opc(b.motivo, 80);
+    await fs.runTransaction(async (t) => {
+      LX.substituirDb({ clientes: lista(await t.get(fs.collection('clientes').where('fone', '==', f).limit(1))) }, true);
+      const antes = foto(LX.db);
+      const cli = LX.upsertCliente({ nome, whatsapp: b.whatsapp, origem: 'Vora', consentimento: true });
+      LX.db.leads.push({ id: LX.uid('ld_'), criadoEm: LX.agoraISO(), nome: cli.nome, whatsapp: cli.whatsapp, origem: 'Vora: ' + (motivo || 'contato'), clienteId: cli.id });
+      gravarDiff(t, fs, antes, LX.db);
+    });
+    return { ok: true };
+  },
+
+  /* ================= INSTALAÇÃO (uma única vez) ================= */
+  async instalar(b) {
+    const chave = env('CHAVE_INSTALACAO'); if (!chave || chave.length < 12) throw falha('Defina a variável CHAVE_INSTALACAO (12+ caracteres) no Netlify.', 403);
+    if (!iguais(String(b.chave || ''), chave)) throw falha('Chave de instalação incorreta.', 403);
+    const { fs, auth } = fb();
+    if (!(await fs.collection('usuarios').limit(1).get()).empty) throw falha('O sistema já foi instalado. Entre com seu usuário.', 409);
+    const nome = txt(b.nome, 3, 80, 'Nome'); const usuario = LX.norm(txt(b.usuario, 3, 30, 'Usuário')); if (!/^[a-z0-9._-]{3,30}$/.test(usuario)) throw falha('Usuário: 3 a 30 caracteres, sem espaços.');
+    const senha = String(b.senha || ''); if (senha.length < 8 || !/[a-z]/i.test(senha) || !/\d/.test(senha)) throw falha('Senha: mínimo 8 caracteres, com letras e números.');
+    const u = await auth.createUser({ email: `${usuario}@${DOMINIO_EMAIL()}`, password: senha, displayName: nome });
+    const cfgAtual = dadosDe(await fs.doc('sistema/config').get());
+    const cfg = LX.normalizar({ config: cfgAtual || {} }).config; if (b.nomeLoja) cfg.marca.nome = opc(b.nomeLoja, 40);
+    const batch = fs.batch();
+    batch.set(fs.doc('usuarios/' + u.uid), { id: u.uid, criadoEm: LX.agoraISO(), nome, usuario, papel: 'dona', mods: LX.TODOS_MODULOS.slice(), verTudo: true, comissao: 0, ativo: true, trocarSenha: false });
+    if (!cfgAtual) { batch.set(fs.doc('sistema/config'), cfg); batch.set(fs.doc('publico/config'), LX.configPublica(cfg)); batch.set(fs.doc('sistema/seq'), { pedido: 1000 }); }
+    const au = { id: LX.uid('au_'), ts: LX.agoraISO(), usuario: nome, acao: 'Sistema instalado na nuvem', detalhe: 'Conta administradora criada' }; batch.set(fs.doc('auditoria/' + au.id), au);
+    await batch.commit();
+    return { ok: true, usuario };
+  },
+
+  /* ================= EQUIPE (login obrigatório) ================= */
+  async venda(b, req) {
+    const u = await equipe(req, 'pdv'); const { fs } = fb();
+    const podePreco = u.papel === 'dona' || (u.mods || []).includes('config');
+    const itens = itensValidos(b.itens).map((i) => ({ produtoId: i.produtoId, qtd: i.qtd, tamanho: i.tamanho, preco: podePreco && i.preco != null ? Math.max(0, Number(i.preco) || 0) : undefined }));
+    const cli = { nome: txt(b.cliente && b.cliente.nome, 2, 80, 'Nome da cliente'), whatsapp: opc(b.cliente.whatsapp, 20), email: email(b.cliente.email, false), consentimento: !!b.cliente.consentimento };
+    const foneCli = LX.soDigitos(cli.whatsapp);
+    const ent = b.entrega || {}; const tipo = ['imediata', 'retirada', 'visita'].includes(ent.tipo) ? ent.tipo : 'imediata';
+    const entrega = tipo === 'imediata' ? { tipo } : { tipo, data: dataISO(ent.data), hora: hora(ent.hora), endereco: opc(ent.endereco, 150), bairro: opc(ent.bairro, 60) };
+    const metodo = Object.keys(LX.METODOS).includes(b.pagamento && b.pagamento.metodo) ? b.pagamento.metodo : 'pix';
+    const ped = await fs.runTransaction(async (t) => {
+      await carregarVenda(t, fs, { itens, cupom: opc(b.cupom, 30).toUpperCase(), foneCli: foneCli.length >= 10 ? foneCli : '', data: entrega.data });
+      LX.setUsuario({ nome: u.nome, id: u.id });
+      const antes = foto(LX.db); let p;
+      try { p = LX.criarPedido({ origem: Object.keys({ visita: 1, whatsapp: 1, loja: 1, instagram: 1 }).includes(b.origem) ? b.origem : 'loja', cliente: cli, itens, cupom: opc(b.cupom, 30).toUpperCase(), descontoManual: Math.max(0, Number(b.descontoManual) || 0), entrega, pagamento: { metodo, parcelas: Math.max(1, Math.min(12, Number(b.pagamento.parcelas) || 1)) }, vendedoraId: opc(b.vendedoraId, 60) || u.id, pagoAgora: !!b.pagoAgora, obs: opc(b.obs, 300) }); } catch (e) { throw falha(e.message, 409); }
+      gravarDiff(t, fs, antes, LX.db); LX.setUsuario(null);
+      return JSON.parse(JSON.stringify(p));
+    });
+    return { pedido: { id: ped.id, numero: ped.numero } };
+  },
+
+  async foto(b, req) {
+    await equipe(req, ['produtos', 'estoque', 'config']);
+    const m = /^data:(image\/(jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(b.dataUrl || ''));
+    if (!m) throw falha('Imagem inválida (use JPG, PNG ou WEBP).');
+    const buf = Buffer.from(m[3], 'base64'); if (buf.length > 2.5 * 1024 * 1024) throw falha('Imagem muito grande (máx. 2,5 MB).');
+    const chave = LX.uid('ft_') + '.' + (m[2] === 'jpeg' ? 'jpg' : m[2]);
+    await getStore({ name: 'fotos', consistency: 'strong' }).set(chave, buf, { metadata: { tipo: m[1] } });
+    return { url: '/api/foto/' + chave };
+  },
+
+  async 'usuarios.criar'(b, req) {
+    const eu = await equipe(req, 'usuarios'); const { fs, auth } = fb();
+    const nome = txt(b.nome, 3, 80, 'Nome'); const usuario = LX.norm(txt(b.usuario, 3, 30, 'Usuário')); if (!/^[a-z0-9._-]{3,30}$/.test(usuario)) throw falha('Usuário: 3 a 30 caracteres, sem espaços.');
+    const senha = String(b.senha || ''); if (senha.length < 8 || !/[a-z]/i.test(senha) || !/\d/.test(senha)) throw falha('Senha: mínimo 8 caracteres, com letras e números.');
+    const papel = Object.keys(LX.PAPEIS).includes(b.papel) ? b.papel : 'vendedora';
+    if (papel === 'dona' && eu.papel !== 'dona') throw falha('Só a administradora pode criar outra administradora.', 403);
+    if (!(await fs.collection('usuarios').where('usuario', '==', usuario).limit(1).get()).empty) throw falha('Este usuário já existe.', 409);
+    const novo = await auth.createUser({ email: `${usuario}@${DOMINIO_EMAIL()}`, password: senha, displayName: nome }).catch((e) => { throw falha(e.code === 'auth/email-already-exists' ? 'Este usuário já existe.' : 'Não foi possível criar o acesso.', 409); });
+    const mods = papel === 'dona' ? LX.TODOS_MODULOS.slice() : (Array.isArray(b.mods) ? b.mods.filter((m) => LX.TODOS_MODULOS.includes(m)) : LX.PAPEIS[papel].mods);
+    await fs.doc('usuarios/' + novo.uid).set({ id: novo.uid, criadoEm: LX.agoraISO(), nome, usuario, papel, mods, verTudo: papel === 'dona' || !!b.verTudo, comissao: Math.max(0, Math.min(50, Number(b.comissao) || 0)), whatsapp: opc(b.whatsapp, 20), ativo: true, trocarSenha: true });
+    await auditar(fs, eu.nome, 'Usuário criado', nome + ' (' + papel + ')');
+    return { ok: true, uid: novo.uid, usuario };
+  },
+
+  async 'usuarios.atualizar'(b, req) {
+    const eu = await equipe(req, 'usuarios'); const { fs, auth } = fb();
+    const uid = String(b.uid || ''); const alvo = dadosDe(await fs.doc('usuarios/' + uid).get()); if (!alvo) throw falha('Usuário não encontrado.', 404);
+    const proprio = uid === eu.id;
+    const papel = proprio ? alvo.papel : (Object.keys(LX.PAPEIS).includes(b.papel) ? b.papel : alvo.papel);
+    const ativo = proprio ? true : b.ativo !== false;
+    if ((papel === 'dona' || alvo.papel === 'dona') && eu.papel !== 'dona') throw falha('Só a administradora altera administradoras.', 403);
+    if (alvo.papel === 'dona' && (papel !== 'dona' || !ativo)) { const donas = lista(await fs.collection('usuarios').where('papel', '==', 'dona').where('ativo', '==', true).get()); if (donas.length <= 1) throw falha('É preciso manter ao menos uma administradora ativa.'); }
+    const upd = { nome: txt(b.nome, 3, 80, 'Nome'), papel, ativo, mods: papel === 'dona' ? LX.TODOS_MODULOS.slice() : (Array.isArray(b.mods) ? b.mods.filter((m) => LX.TODOS_MODULOS.includes(m)) : alvo.mods), verTudo: papel === 'dona' || !!b.verTudo, comissao: Math.max(0, Math.min(50, Number(b.comissao) || 0)), whatsapp: opc(b.whatsapp, 20), atualizadoEm: LX.agoraISO() };
+    await fs.doc('usuarios/' + uid).set(upd, { merge: true });
+    await auth.updateUser(uid, { displayName: upd.nome, disabled: !ativo }); if (!ativo) await auth.revokeRefreshTokens(uid);
+    await auditar(fs, eu.nome, 'Usuário editado', upd.nome + ' — ' + papel + (ativo ? '' : ' (desativado)'));
+    return { ok: true };
+  },
+
+  async 'usuarios.senha'(b, req) {
+    const eu = await equipe(req, 'usuarios'); const { fs, auth } = fb();
+    const uid = String(b.uid || ''); const alvo = dadosDe(await fs.doc('usuarios/' + uid).get()); if (!alvo) throw falha('Usuário não encontrado.', 404);
+    if (alvo.papel === 'dona' && eu.papel !== 'dona') throw falha('Sem permissão.', 403);
+    const senha = String(b.senha || ''); if (senha.length < 8 || !/[a-z]/i.test(senha) || !/\d/.test(senha)) throw falha('Senha fraca.');
+    await auth.updateUser(uid, { password: senha }); await auth.revokeRefreshTokens(uid);
+    await fs.doc('usuarios/' + uid).set({ trocarSenha: true }, { merge: true });
+    await auditar(fs, eu.nome, 'Senha redefinida', alvo.nome);
+    return { ok: true };
+  },
+
+  async perfil(b, req) {
+    const eu = await equipe(req); const { fs } = fb(); const upd = {};
+    if (b.nome != null) upd.nome = txt(b.nome, 3, 80, 'Nome'); if (b.whatsapp != null) upd.whatsapp = opc(b.whatsapp, 20); if (b.senhaTrocada) upd.trocarSenha = false;
+    await fs.doc('usuarios/' + eu.id).set(upd, { merge: true });
+    return { ok: true };
+  }
+};
+
+export default async (req) => {
+  if (req.method !== 'POST') return json({ erro: 'Método não permitido' }, 405);
+  let body;
+  try { const t = await req.text(); if (t.length > 4500000) return json({ erro: 'Requisição muito grande.' }, 413); body = JSON.parse(t || '{}'); } catch (e) { return json({ erro: 'Requisição inválida.' }, 400); }
+  const fn = Object.prototype.hasOwnProperty.call(ACOES, body.acao) ? ACOES[body.acao] : null;
+  if (!fn) return json({ erro: 'Ação desconhecida.' }, 400);
+  try { return json(await fn(body, req)); }
+  catch (e) {
+    const st = e.status || 500; if (st >= 500) console.error('[api]', body.acao, e);
+    return json({ erro: st >= 500 && !e.interno && st !== 502 ? 'Erro interno. Tente novamente.' : e.message }, st);
+  } finally { LX.setUsuario(null); }
+};
+
+export const config = { path: '/api', method: 'POST', rateLimit: { windowLimit: 120, windowSize: 60, aggregateBy: ['ip', 'domain'] } };

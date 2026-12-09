@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LUXVORA · Pratas e Semijoias</title>
+<meta name="description" content="Pratas e semijoias com certificado de autenticidade. Retirada em Sinop ou consultora em casa.">
+<meta name="theme-color" content="#0E0E10">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--escura:#0E0E10;--prata:#C9CDD3;--acento:#C49A8F;--clara:#F8F5F2;--tinta:#1E1B1A;--suave:#6F6762;--linha:#E8E1DB;--branco:#fff;--raio:18px;--sombra:0 18px 50px -20px rgba(40,25,20,.25);--serif:'Cormorant Garamond',Didot,'Times New Roman',serif;--sans:'Jost','Segoe UI',Arial,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:var(--sans);color:var(--tinta);background:var(--clara);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+img{max-width:100%;display:block}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+input,select,textarea{font-family:inherit;font-size:16px}
+a{color:inherit}
+.container{width:min(1240px,92vw);margin:0 auto}
+.serif{font-family:var(--serif)}
+.prata-txt{background:linear-gradient(100deg,#fff 0%,#cfd3d9 25%,#8f969f 45%,#fff 55%,#b9bfc7 75%,#eef0f2 100%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:brilho 6s ease-in-out infinite}
+@keyframes brilho{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+/* barra de aviso */
+.aviso{background:var(--escura);color:#d9dce0;font-size:12px;letter-spacing:.18em;text-transform:uppercase;overflow:hidden;white-space:nowrap;border-bottom:1px solid rgba(255,255,255,.08)}
+.aviso .faixa{display:inline-flex;gap:48px;padding:9px 0;animation:corre 38s linear infinite}
+.aviso span::before{content:'◆';margin-right:14px;color:var(--acento);font-size:9px;vertical-align:middle}
+@keyframes corre{to{transform:translateX(-50%)}}
+/* topo */
+header.topo{position:sticky;top:0;z-index:50;transition:.35s;background:rgba(14,14,16,.0)}
+header.topo.solido{background:rgba(14,14,16,.92);backdrop-filter:blur(14px);box-shadow:0 10px 30px -15px rgba(0,0,0,.6)}
+.topo .container{display:flex;align-items:center;justify-content:space-between;height:74px;gap:18px}
+.topo .marca{height:52px;width:150px;display:flex;align-items:center;color:#fff}
+.topo nav{display:flex;gap:28px}
+.topo nav a{color:#e9eaec;text-decoration:none;font-size:13px;letter-spacing:.14em;text-transform:uppercase;position:relative;padding:6px 0}
+.topo nav a::after{content:'';position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--acento);transform:scaleX(0);transition:.3s;transform-origin:left}
+.topo nav a:hover::after{transform:scaleX(1)}
+.icones{display:flex;gap:6px;align-items:center}
+.icones button{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:#fff;position:relative;transition:.2s}
+.icones button:hover{background:rgba(255,255,255,.1)}
+.badge{position:absolute;top:4px;right:3px;min-width:18px;height:18px;border-radius:9px;background:var(--acento);color:#fff;font-size:11px;display:grid;place-items:center;padding:0 5px;font-weight:600}
+.badge:empty,.badge[data-n="0"]{display:none}
+.menu-btn{display:none!important}
+/* hero */
+.hero{position:relative;min-height:calc(100vh - 34px);margin-top:-74px;background:radial-gradient(1200px 600px at 75% 30%,#2a2a30 0%,transparent 60%),radial-gradient(900px 500px at 10% 90%,#2b1f1e 0%,transparent 55%),var(--escura);color:#fff;overflow:hidden;display:flex;align-items:center}
+.hero canvas{position:absolute;inset:0;width:100%;height:100%}
+.hero .container{position:relative;display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center;padding:120px 0 80px}
+.selo{display:inline-flex;align-items:center;gap:10px;border:1px solid rgba(255,255,255,.18);border-radius:40px;padding:8px 16px;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#d8dbe0;backdrop-filter:blur(6px)}
+.selo i{width:7px;height:7px;border-radius:50%;background:var(--acento);box-shadow:0 0 12px var(--acento)}
+.hero h1{font-family:var(--serif);font-weight:400;font-size:clamp(46px,6.4vw,92px);line-height:.98;margin:26px 0 22px;letter-spacing:-.01em}
+.hero h1 em{font-style:italic;color:var(--acento)}
+.hero p.sub{font-size:18px;line-height:1.6;color:#c4c7cc;max-width:520px;font-weight:300}
+.ctas{display:flex;gap:14px;flex-wrap:wrap;margin-top:34px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:52px;padding:0 28px;border-radius:40px;font-size:13px;letter-spacing:.16em;text-transform:uppercase;font-weight:500;transition:.25s;text-decoration:none;white-space:nowrap}
+.btn-claro{background:linear-gradient(135deg,#fff,#d7dbe0);color:var(--escura);box-shadow:0 10px 30px -10px rgba(255,255,255,.4)}
+.btn-claro:hover{transform:translateY(-2px);box-shadow:0 16px 40px -12px rgba(255,255,255,.55)}
+.btn-borda{border:1px solid rgba(255,255,255,.35);color:#fff}
+.btn-borda:hover{background:rgba(255,255,255,.08);border-color:#fff}
+.btn-escuro{background:var(--escura);color:#fff}
+.btn-escuro:hover{background:#26262b;transform:translateY(-1px)}
+.btn-rose{background:var(--acento);color:#fff}
+.btn-rose:hover{filter:brightness(1.07);transform:translateY(-1px)}
+.btn-linha{border:1px solid var(--linha);background:#fff;color:var(--tinta)}
+.btn-linha:hover{border-color:var(--tinta)}
+.btn:disabled{opacity:.45;pointer-events:none}
+.btn-sm{height:40px;padding:0 18px;font-size:12px}
+.hero-joia{position:relative;aspect-ratio:1;display:grid;place-items:center}
+.hero-joia .aura{position:absolute;inset:8%;border-radius:50%;background:radial-gradient(circle,rgba(201,205,211,.18),transparent 65%);animation:pulsa 5s ease-in-out infinite}
+.hero-joia .anel{position:absolute;inset:4%;border-radius:50%;border:1px solid rgba(255,255,255,.12)}
+.hero-joia .anel.b{inset:14%;border-style:dashed;border-color:rgba(196,154,143,.35);animation:gira 60s linear infinite}
+.hero-joia .logo-hero{width:78%;filter:drop-shadow(0 20px 40px rgba(0,0,0,.6));animation:flutua 7s ease-in-out infinite}
+@keyframes pulsa{50%{transform:scale(1.08);opacity:.7}}
+@keyframes gira{to{transform:rotate(360deg)}}
+@keyframes flutua{50%{transform:translateY(-14px)}}
+.rolar{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);font-size:11px;letter-spacing:.3em;color:#9da2a9;text-transform:uppercase;display:flex;flex-direction:column;align-items:center;gap:8px}
+.rolar::after{content:'';width:1px;height:38px;background:linear-gradient(#9da2a9,transparent);animation:desce 2s infinite}
+@keyframes desce{0%{transform:scaleY(0);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}51%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
+/* faixa */
+.fita{background:var(--escura);color:#fff;overflow:hidden;border-top:1px solid rgba(255,255,255,.08)}
+.fita .faixa{display:inline-flex;gap:60px;padding:22px 0;white-space:nowrap;animation:corre 30s linear infinite;font-family:var(--serif);font-size:24px;font-style:italic}
+.fita .faixa span::after{content:'◆';margin-left:60px;font-style:normal;font-size:11px;color:var(--acento);vertical-align:middle}
+/* seções */
+section{padding:96px 0}
+.titulo{text-align:center;margin-bottom:48px}
+.titulo small{display:block;font-size:12px;letter-spacing:.32em;text-transform:uppercase;color:var(--acento);margin-bottom:14px;font-weight:500}
+.titulo h2{font-family:var(--serif);font-weight:400;font-size:clamp(36px,4.4vw,58px);line-height:1.05}
+.titulo h2 em{font-style:italic;color:var(--acento)}
+.titulo p{color:var(--suave);max-width:580px;margin:16px auto 0;line-height:1.7;font-weight:300}
+.revelar{opacity:0;transform:translateY(30px);transition:1s cubic-bezier(.2,.7,.2,1)}
+.revelar.visivel{opacity:1;transform:none}
+/* categorias */
+.cats{display:flex;gap:18px;justify-content:center;flex-wrap:wrap}
+.cat{display:flex;flex-direction:column;align-items:center;gap:12px;width:112px;transition:.3s}
+.cat .bola{width:96px;height:96px;border-radius:50%;background:#fff;display:grid;place-items:center;color:#4a4e55;box-shadow:var(--sombra);border:1px solid var(--linha);transition:.35s;position:relative;overflow:hidden}
+.cat .bola::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,var(--acento),#e9d4cd);opacity:0;transition:.35s}
+.cat .bola svg{position:relative}
+.cat:hover .bola,.cat.ativo .bola{transform:translateY(-6px);color:#fff}
+.cat:hover .bola::before,.cat.ativo .bola::before{opacity:1}
+.cat span{font-size:13px;letter-spacing:.1em;text-transform:uppercase}
+/* filtros */
+.filtros{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:40px 0 28px;padding:14px;background:#fff;border-radius:60px;border:1px solid var(--linha);box-shadow:0 10px 30px -22px rgba(0,0,0,.25)}
+.busca{flex:1;min-width:200px;display:flex;align-items:center;gap:10px;padding:0 14px;color:var(--suave)}
+.busca input{border:0;outline:0;background:none;width:100%;height:40px;color:var(--tinta)}
+.filtros select{height:42px;border-radius:30px;border:1px solid var(--linha);background:var(--clara);padding:0 14px;font-size:14px;color:var(--tinta);outline:0}
+/* grade */
+.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:28px}
+.card{background:#fff;border-radius:var(--raio);overflow:hidden;box-shadow:0 2px 0 var(--linha);transition:.4s cubic-bezier(.2,.7,.2,1);position:relative;cursor:pointer}
+.card:hover{transform:translateY(-8px);box-shadow:var(--sombra)}
+.card .foto{aspect-ratio:1;position:relative;overflow:hidden;background:#f1ece8}
+.card .foto img{width:100%;height:100%;object-fit:cover;transition:.8s}
+.card .foto img.b{position:absolute;inset:0;opacity:0}
+.card:hover .foto img.a{transform:scale(1.06)}
+.card:hover .foto img.b{opacity:1}
+.card .foto::after{content:'';position:absolute;top:0;left:-80%;width:50%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-20deg);transition:.9s}
+.card:hover .foto::after{left:130%}
+.etq{position:absolute;top:14px;left:14px;display:flex;gap:6px;flex-direction:column;z-index:2}
+.etq span{background:rgba(14,14,16,.85);color:#fff;font-size:10px;letter-spacing:.16em;text-transform:uppercase;padding:6px 10px;border-radius:20px}
+.etq span.rose{background:var(--acento)}
+.coracao{position:absolute;top:12px;right:12px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.92);display:grid;place-items:center;z-index:2;transition:.2s;color:#5b5552}
+.coracao:hover{transform:scale(1.1)}
+.coracao.on{color:#c4566b}
+.coracao.on svg{fill:currentColor}
+.card .info{padding:18px 20px 22px}
+.card .cat-n{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--acento)}
+.card h3{font-family:var(--serif);font-weight:500;font-size:22px;margin:6px 0 10px;line-height:1.15}
+.preco{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.preco b{font-size:19px;font-weight:500}
+.preco s{color:#a59c96;font-size:14px}
+.parc{font-size:12.5px;color:var(--suave);margin-top:4px}
+.add-rapido{position:absolute;left:14px;right:14px;bottom:14px;opacity:0;transform:translateY(10px);transition:.35s;z-index:2}
+.card:hover .add-rapido{opacity:1;transform:none}
+.add-rapido .btn{width:100%;height:44px;background:rgba(14,14,16,.9);color:#fff;backdrop-filter:blur(6px)}
+.esgotado .foto img{filter:grayscale(.7);opacity:.7}
+/* vazio */
+.vazio{background:linear-gradient(135deg,var(--escura),#26232a);color:#fff;border-radius:28px;padding:64px 40px;display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center;position:relative;overflow:hidden}
+.vazio::before{content:'';position:absolute;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(196,154,143,.35),transparent 70%);right:-120px;top:-140px}
+.vazio h3{font-family:var(--serif);font-weight:400;font-size:44px;line-height:1.05;margin-bottom:16px}
+.vazio h3 em{color:var(--acento)}
+.vazio p{color:#c5c8cd;line-height:1.7;font-weight:300}
+.form-acoes{display:grid;gap:12px;position:relative}
+.campo{display:grid;gap:6px}
+.campo label{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--suave)}
+.campo input,.campo select,.campo textarea{height:50px;border-radius:14px;border:1px solid var(--linha);padding:0 16px;background:#fff;outline:0;transition:.2s;color:var(--tinta)}
+.campo textarea{height:90px;padding:12px 16px;resize:vertical}
+.campo input:focus,.campo select:focus,.campo textarea:focus{border-color:var(--acento);box-shadow:0 0 0 4px rgba(196,154,143,.15)}
+.escuro .campo label{color:#aeb2b8}
+.escuro .campo input{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.15);color:#fff}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.5;color:var(--suave)}
+.escuro .check{color:#b9bdc3}
+.check input{margin-top:3px;accent-color:var(--acento);width:16px;height:16px;flex:none}
+/* experiência */
+.exp{display:grid;grid-template-columns:repeat(4,1fr);gap:22px}
+.exp-card{background:#fff;border-radius:var(--raio);padding:34px 26px;border:1px solid var(--linha);transition:.35s;cursor:pointer;position:relative;overflow:hidden}
+.exp-card:hover{transform:translateY(-6px);box-shadow:var(--sombra);border-color:transparent}
+.exp-card .ic{width:56px;height:56px;border-radius:16px;background:linear-gradient(135deg,#f4e9e5,#fff);display:grid;place-items:center;color:var(--acento);margin-bottom:22px;border:1px solid #efe3de}
+.exp-card h4{font-family:var(--serif);font-size:24px;font-weight:500;margin-bottom:10px}
+.exp-card p{color:var(--suave);font-size:14.5px;line-height:1.65;font-weight:300}
+.exp-card .lk{margin-top:16px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--tinta);display:inline-flex;gap:8px;align-items:center}
+/* faixa presente */
+.presente{background:linear-gradient(120deg,#e9d3cc 0%,#f6ece8 45%,#e3e6ea 100%);border-radius:32px;padding:70px 60px;display:grid;grid-template-columns:1.2fr .8fr;gap:40px;align-items:center;position:relative;overflow:hidden}
+.presente h2{font-family:var(--serif);font-weight:400;font-size:clamp(36px,4vw,54px);line-height:1.05}
+.presente h2 em{font-style:italic;color:#9a6c62}
+.presente p{color:#5d5450;line-height:1.7;margin:18px 0 28px;font-weight:300;max-width:520px}
+.bolhas{display:flex;flex-wrap:wrap;gap:10px}
+.bolhas span{background:rgba(255,255,255,.75);border-radius:30px;padding:10px 18px;font-size:14px;backdrop-filter:blur(6px);box-shadow:0 6px 20px -12px rgba(0,0,0,.3);animation:flutua 6s ease-in-out infinite}
+.bolhas span:nth-child(2n){animation-delay:-2s}.bolhas span:nth-child(3n){animation-delay:-4s}
+/* faq */
+.faq{max-width:820px;margin:0 auto}
+.faq details{border-bottom:1px solid var(--linha);padding:22px 4px}
+.faq summary{cursor:pointer;list-style:none;font-family:var(--serif);font-size:23px;display:flex;justify-content:space-between;align-items:center;gap:20px}
+.faq summary::after{content:'+';font-family:var(--sans);font-weight:300;font-size:26px;color:var(--acento);transition:.3s}
+.faq details[open] summary::after{transform:rotate(45deg)}
+.faq p{color:var(--suave);line-height:1.75;margin-top:12px;font-weight:300}
+/* rodapé */
+footer{background:var(--escura);color:#b6bac0;padding:70px 0 34px}
+footer .grid{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:40px}
+footer h5{color:#fff;font-size:12px;letter-spacing:.24em;text-transform:uppercase;margin-bottom:18px;font-weight:500}
+footer a,footer button{display:block;color:#b6bac0;text-decoration:none;font-size:14px;margin-bottom:10px;text-align:left;transition:.2s}
+footer a:hover,footer button:hover{color:#fff}
+footer .logo-rod{width:190px;height:72px;margin-bottom:14px}
+footer .base{border-top:1px solid rgba(255,255,255,.08);margin-top:50px;padding-top:24px;display:flex;justify-content:space-between;font-size:12.5px;flex-wrap:wrap;gap:10px}
+/* camadas */
+.fundo{position:fixed;inset:0;background:rgba(14,14,16,.55);backdrop-filter:blur(4px);z-index:90;opacity:0;pointer-events:none;transition:.3s}
+.fundo.on{opacity:1;pointer-events:auto}
+.gaveta{position:fixed;top:0;right:0;height:100%;width:min(440px,100vw);background:#fff;z-index:100;transform:translateX(105%);transition:.45s cubic-bezier(.2,.7,.2,1);display:flex;flex-direction:column}
+.gaveta.on{transform:none}
+.gaveta .cab{display:flex;justify-content:space-between;align-items:center;padding:24px 26px;border-bottom:1px solid var(--linha)}
+.gaveta .cab h3{font-family:var(--serif);font-weight:500;font-size:28px}
+.fechar{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;transition:.2s}
+.fechar:hover{background:var(--clara)}
+.gaveta .corpo{flex:1;overflow:auto;padding:20px 26px}
+.gaveta .pe{padding:20px 26px;border-top:1px solid var(--linha);display:grid;gap:12px}
+.item-c{display:grid;grid-template-columns:76px 1fr auto;gap:14px;padding:14px 0;border-bottom:1px solid var(--linha);align-items:center}
+.item-c img{width:76px;height:76px;border-radius:12px;object-fit:cover}
+.item-c h4{font-family:var(--serif);font-weight:500;font-size:18px;line-height:1.15}
+.item-c small{color:var(--suave);font-size:12.5px}
+.qtd{display:inline-flex;align-items:center;border:1px solid var(--linha);border-radius:30px;margin-top:6px}
+.qtd button{width:30px;height:30px;font-size:16px}
+.qtd span{min-width:22px;text-align:center;font-size:14px}
+.linha-t{display:flex;justify-content:space-between;font-size:15px}
+.linha-t.total{font-size:20px;font-weight:500}
+.modal{position:fixed;inset:0;z-index:110;display:grid;place-items:center;padding:20px;pointer-events:none}
+.modal .caixa{background:#fff;border-radius:26px;width:min(980px,100%);max-height:calc(100vh - 40px);overflow:auto;position:relative;opacity:0;transform:translateY(30px) scale(.98);transition:.4s cubic-bezier(.2,.7,.2,1);pointer-events:none}
+.modal.on .caixa{opacity:1;transform:none;pointer-events:auto}
+.modal .caixa.p{width:min(560px,100%)}
+.modal .caixa.m{width:min(720px,100%)}
+.modal .fechar.abs{position:absolute;top:16px;right:16px;z-index:5;background:rgba(255,255,255,.9)}
+.prod-modal{display:grid;grid-template-columns:1fr 1fr}
+.galeria{background:#f2ede9;position:relative}
+.galeria .principal{aspect-ratio:1;width:100%;object-fit:cover}
+.galeria .mini{display:flex;gap:8px;padding:12px;position:absolute;bottom:0;left:0}
+.galeria .mini img{width:56px;height:56px;border-radius:10px;object-fit:cover;cursor:pointer;border:2px solid transparent}
+.galeria .mini img.on{border-color:#fff}
+.prod-info{padding:44px 40px;display:flex;flex-direction:column;gap:16px}
+.prod-info h2{font-family:var(--serif);font-weight:500;font-size:38px;line-height:1.05}
+.prod-info .desc{color:var(--suave);line-height:1.75;font-weight:300}
+.tamanhos{display:flex;flex-wrap:wrap;gap:8px}
+.tamanhos button{min-width:46px;height:42px;border-radius:12px;border:1px solid var(--linha);font-size:14px;transition:.2s}
+.tamanhos button.on{background:var(--escura);color:#fff;border-color:var(--escura)}
+.chips-info{display:flex;flex-wrap:wrap;gap:6px}
+.chips-info span{font-size:12px;padding:6px 12px;border-radius:20px;background:var(--clara);color:var(--suave)}
+.garantias{display:grid;gap:10px;font-size:13.5px;color:var(--suave);border-top:1px solid var(--linha);padding-top:16px}
+.garantias div{display:flex;gap:10px;align-items:center}
+/* checkout */
+.passos{display:flex;gap:6px;padding:28px 34px 0}
+.passos div{flex:1;height:3px;border-radius:3px;background:var(--linha);transition:.4s}
+.passos div.on{background:var(--acento)}
+.ck{padding:24px 34px 34px}
+.ck h3{font-family:var(--serif);font-weight:500;font-size:32px;margin-bottom:6px}
+.ck .sub{color:var(--suave);margin-bottom:22px;font-weight:300}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.opcoes{display:grid;gap:12px}
+.opcao{border:1.5px solid var(--linha);border-radius:16px;padding:18px;display:flex;gap:14px;align-items:flex-start;cursor:pointer;transition:.2s;text-align:left;width:100%;background:#fff}
+.opcao:hover{border-color:#cdbfb8}
+.opcao.on{border-color:var(--acento);background:#fdf8f6;box-shadow:0 0 0 4px rgba(196,154,143,.12)}
+.opcao .ic{width:44px;height:44px;border-radius:12px;background:var(--clara);display:grid;place-items:center;flex:none;color:var(--acento)}
+.opcao b{display:block;font-weight:500;margin-bottom:3px}
+.opcao small{color:var(--suave);font-size:13px;line-height:1.5}
+.dias{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px}
+.dia{flex:none;width:72px;border:1.5px solid var(--linha);border-radius:14px;padding:10px 0;text-align:center;transition:.2s;background:#fff}
+.dia small{display:block;font-size:11px;color:var(--suave);text-transform:uppercase;letter-spacing:.1em}
+.dia b{font-size:22px;font-weight:500;display:block}
+.dia.on{border-color:var(--acento);background:var(--acento);color:#fff}
+.dia.on small{color:#fff}
+.horas{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.horas button{height:40px;padding:0 16px;border-radius:20px;border:1.5px solid var(--linha);font-size:14px;background:#fff}
+.horas button.on{background:var(--escura);color:#fff;border-color:var(--escura)}
+.resumo{background:var(--clara);border-radius:16px;padding:18px;display:grid;gap:8px;margin:18px 0}
+.nota-teste{background:#fff7e6;border:1px solid #f1d9a6;color:#7a5a17;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.5}
+.pix-box{text-align:center;display:grid;gap:14px;justify-items:center}
+.pix-box .qr{width:220px;height:220px;padding:12px;background:#fff;border-radius:16px;border:1px solid var(--linha);display:grid;place-items:center}
+.copia{display:flex;width:100%;border:1px solid var(--linha);border-radius:12px;overflow:hidden}
+.copia input{flex:1;border:0;padding:0 12px;font-size:12px;color:var(--suave);outline:0;min-width:0}
+.copia button{padding:12px 16px;background:var(--escura);color:#fff;font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+.status-pag{display:inline-flex;gap:10px;align-items:center;font-size:14px;color:var(--suave)}
+.status-pag i{width:10px;height:10px;border-radius:50%;background:#e2a83b;animation:pulsa 1.4s infinite}
+.sucesso{text-align:center;padding:50px 34px}
+.sucesso .ok{width:86px;height:86px;border-radius:50%;margin:0 auto 22px;background:linear-gradient(135deg,var(--acento),#e7cdc5);display:grid;place-items:center;color:#fff;animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{transform:scale(0)}}
+.erro{color:#b3261e;font-size:13px;min-height:18px}
+/* medidor */
+.medidor{padding:34px;display:grid;gap:18px}
+.palco{height:300px;border-radius:18px;background:repeating-linear-gradient(45deg,#faf7f5,#faf7f5 10px,#f4efeb 10px,#f4efeb 20px);display:grid;place-items:center;position:relative;overflow:hidden}
+.cartao-ref{height:0;border:2px dashed var(--acento);border-radius:10px;background:rgba(196,154,143,.12);display:grid;place-items:center;font-size:12px;color:#8d655c;text-align:center}
+.circulo{border-radius:50%;border:2px solid var(--escura);box-shadow:0 0 0 2000px rgba(255,255,255,.0);position:relative}
+.circulo::after{content:'';position:absolute;inset:-8px;border-radius:50%;border:1px dashed var(--acento)}
+.resultado-aro{text-align:center;font-family:var(--serif);font-size:56px;line-height:1}
+.resultado-aro small{display:block;font-family:var(--sans);font-size:13px;color:var(--suave);letter-spacing:.14em;text-transform:uppercase;margin-top:6px}
+input[type=range]{width:100%;accent-color:var(--acento)}
+/* certificado */
+.cert{padding:0}
+.cert .doc{margin:28px;border-radius:20px;background:radial-gradient(800px 300px at 50% 0%,#2b2b31,var(--escura));color:#fff;padding:44px 36px;text-align:center;position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.1)}
+.cert .doc::before{content:'';position:absolute;inset:12px;border:1px solid rgba(201,205,211,.25);border-radius:14px;pointer-events:none}
+.cert .doc .lg{width:200px;height:76px;margin:0 auto 12px}
+.cert .doc h3{font-family:var(--serif);font-weight:400;font-size:34px;font-style:italic;margin:6px 0 20px}
+.cert .doc .dados{display:grid;grid-template-columns:1fr 1fr;gap:14px;text-align:left;margin:24px 0;font-size:14px}
+.cert .doc .dados small{display:block;color:#9da2a9;font-size:11px;letter-spacing:.16em;text-transform:uppercase;margin-bottom:3px}
+.cert .valido{display:inline-flex;align-items:center;gap:8px;background:rgba(120,200,150,.15);color:#9fe0b6;border-radius:20px;padding:8px 16px;font-size:13px}
+.cert .invalido{background:rgba(230,100,100,.15);color:#f3a6a6}
+/* vora chat */
+.vora-btn{position:fixed;right:22px;bottom:22px;z-index:80;height:62px;padding:0 22px 0 8px;border-radius:40px;background:var(--escura);color:#fff;display:flex;align-items:center;gap:12px;box-shadow:0 16px 40px -10px rgba(14,14,16,.6);transition:.3s}
+.vora-btn:hover{transform:translateY(-3px)}
+.vora-av{width:46px;height:46px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c9cdd3 40%,#6b7179 100%);display:grid;place-items:center;position:relative;color:var(--escura)}
+.vora-av::after{content:'';position:absolute;right:1px;bottom:1px;width:11px;height:11px;border-radius:50%;background:#5fd38d;border:2px solid var(--escura)}
+.vora-btn span{font-size:14px;text-align:left;line-height:1.2}
+.vora-btn span small{display:block;color:#a7abb1;font-size:11.5px}
+.wa-btn{position:fixed;right:30px;bottom:96px;z-index:79;width:48px;height:48px;border-radius:50%;background:#25D366;color:#fff;display:grid;place-items:center;box-shadow:0 10px 26px -8px rgba(37,211,102,.7);transition:.3s}
+.wa-btn:hover{transform:scale(1.08)}
+.vora{position:fixed;right:22px;bottom:22px;z-index:120;width:min(410px,calc(100vw - 24px));height:min(640px,calc(100vh - 44px));background:#fff;border-radius:26px;box-shadow:0 30px 80px -20px rgba(14,14,16,.55);display:flex;flex-direction:column;overflow:hidden;transform:translateY(30px) scale(.95);opacity:0;pointer-events:none;transition:.4s cubic-bezier(.2,.7,.2,1);transform-origin:bottom right}
+.vora.on{transform:none;opacity:1;pointer-events:auto}
+.vora .vc{background:radial-gradient(500px 200px at 80% 0%,#33333a,var(--escura));color:#fff;padding:18px 18px;display:flex;align-items:center;gap:12px}
+.vora .vc b{font-family:var(--serif);font-size:22px;font-weight:500;display:block;line-height:1}
+.vora .vc small{color:#a7abb1;font-size:12px}
+.vora .vc .acoes{margin-left:auto;display:flex;gap:4px}
+.vora .vc .acoes button{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff}
+.vora .vc .acoes button:hover{background:rgba(255,255,255,.1)}
+.msgs>*{flex-shrink:0}
+.msgs{flex:1;overflow:auto;padding:18px 16px;display:flex;flex-direction:column;gap:10px;background:linear-gradient(#fbf9f7,#fff)}
+.msg{max-width:86%;padding:12px 15px;border-radius:18px;font-size:14.5px;line-height:1.55;animation:entra .35s ease}
+@keyframes entra{from{opacity:0;transform:translateY(8px)}}
+.msg.v{background:#fff;border:1px solid var(--linha);border-bottom-left-radius:6px;align-self:flex-start}
+.msg.u{background:var(--escura);color:#fff;border-bottom-right-radius:6px;align-self:flex-end}
+.msg.dig{display:flex;gap:5px;padding:16px}
+.msg.dig i{width:7px;height:7px;border-radius:50%;background:#b9b0aa;animation:pula 1s infinite}
+.msg.dig i:nth-child(2){animation-delay:.15s}.msg.dig i:nth-child(3){animation-delay:.3s}
+@keyframes pula{50%{transform:translateY(-5px)}}
+.sugs{display:flex;flex-wrap:wrap;gap:7px;align-self:flex-start;max-width:100%}
+.sugs button{border:1px solid #e3d3cd;color:#8d655c;background:#fdf8f6;border-radius:20px;padding:8px 13px;font-size:13px;transition:.2s}
+.sugs button:hover{background:var(--acento);color:#fff;border-color:var(--acento)}
+.vprods{display:flex;gap:10px;overflow-x:auto;align-self:stretch;padding-bottom:4px}
+.vprod{flex:none;width:150px;border:1px solid var(--linha);border-radius:14px;overflow:hidden;background:#fff;cursor:pointer;transition:.2s}
+.vprod:hover{transform:translateY(-3px);box-shadow:0 10px 20px -12px rgba(0,0,0,.3)}
+.vprod img{width:100%;aspect-ratio:1;object-fit:cover}
+.vprod div{padding:9px 10px;font-size:12.5px;line-height:1.3}
+.vprod b{display:block;font-weight:500;margin-top:3px}
+.vin{display:flex;gap:8px;padding:12px;border-top:1px solid var(--linha)}
+.vin input{flex:1;height:46px;border-radius:24px;border:1px solid var(--linha);padding:0 16px;outline:0}
+.vin input:focus{border-color:var(--acento)}
+.vin button{width:46px;height:46px;border-radius:50%;background:var(--escura);color:#fff;display:grid;place-items:center}
+.toast{position:fixed;left:50%;bottom:30px;transform:translate(-50%,40px);background:var(--escura);color:#fff;padding:14px 22px;border-radius:30px;font-size:14px;z-index:200;opacity:0;transition:.4s;pointer-events:none;box-shadow:0 14px 40px -12px rgba(0,0,0,.5)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.lista-comp{background:linear-gradient(120deg,#f4e7e3,#fff);border:1px solid #efdfd9;border-radius:20px;padding:22px 26px;margin-bottom:28px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.lista-comp h3{font-family:var(--serif);font-weight:500;font-size:28px}
+@media (max-width:980px){
+  .topo nav{display:none}.menu-btn{display:grid!important}
+  .hero .container{grid-template-columns:1fr;text-align:center;padding-top:110px}
+  .hero p.sub{margin:0 auto}.ctas{justify-content:center}
+  .hero-joia{width:min(240px,62vw);margin:0 auto;order:-1}
+  .hero h1{margin:18px 0 16px}
+  .exp{grid-template-columns:1fr 1fr}
+  .vazio,.presente{grid-template-columns:1fr;padding:44px 26px}
+  .prod-modal{grid-template-columns:1fr}
+  .prod-info{padding:28px 24px}
+  footer .grid{grid-template-columns:1fr 1fr}
+}
+@media (max-width:560px){
+  section{padding:70px 0}
+  .exp{grid-template-columns:1fr}
+  .grade{grid-template-columns:1fr 1fr;gap:14px}
+  .card h3{font-size:18px}.card .info{padding:12px 12px 16px}.preco b{font-size:16px}
+  .add-rapido{display:none}
+  .grid2{grid-template-columns:1fr}
+  .ck{padding:20px}.passos{padding:22px 20px 0}
+  .vora-btn span{display:none}.vora-btn{padding:0 8px}
+  .filtros{border-radius:20px}
+  .vazio h3{font-size:34px}
+  footer .grid{grid-template-columns:1fr}
+}
+.menu-mob{position:fixed;inset:0;z-index:130;background:var(--escura);color:#fff;padding:90px 30px;display:flex;flex-direction:column;gap:22px;transform:translateY(-100%);transition:.45s}
+.menu-mob.on{transform:none}
+.menu-mob a,.menu-mob button{font-family:var(--serif);font-size:32px;text-decoration:none;text-align:left}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="aviso"><div class="faixa" id="avisoFaixa"></div></div>
+
+<header class="topo" id="topo">
+  <div class="container">
+    <button class="menu-btn icones" onclick="UI.menu(true)" aria-label="Menu"><svg width="22" height="22" fill="none" stroke="#fff" stroke-width="1.6"><path d="M3 7h16M3 12h16M3 17h10"/></svg></button>
+    <a class="marca" href="#" data-logo="full" data-tema="escuro" aria-label="Início"></a>
+    <nav>
+      <a href="#colecao">Coleção</a>
+      <a href="#" onclick="Vora.abrir('presente');return false">Presentes</a>
+      <a href="#" onclick="UI.medidor();return false">Medir aro</a>
+      <a href="#" onclick="UI.agendar();return false">Consultora em casa</a>
+      <a href="#" onclick="UI.verCertificado();return false">Certificado</a>
+    </nav>
+    <div class="icones">
+      <button onclick="UI.desejos()" aria-label="Lista de desejos"><svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10.5 18s-7-4.3-7-9.4A3.9 3.9 0 0 1 10.5 6a3.9 3.9 0 0 1 7 2.6c0 5.1-7 9.4-7 9.4z"/></svg><span class="badge" id="bDesejos"></span></button>
+      <button onclick="UI.carrinho()" aria-label="Sacola"><svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 7h13l-1 11H5z"/><path d="M7.5 7a3 3 0 0 1 6 0"/></svg><span class="badge" id="bSacola"></span></button>
+    </div>
+  </div>
+</header>
+
+<div class="menu-mob" id="menuMob">
+  <button class="fechar" style="position:absolute;top:22px;right:22px;color:#fff" onclick="UI.menu(false)"><svg width="22" height="22" stroke="currentColor" stroke-width="1.6"><path d="M5 5l12 12M17 5L5 17"/></svg></button>
+  <a href="#colecao" onclick="UI.menu(false)">Coleção</a>
+  <button onclick="UI.menu(false);Vora.abrir('presente')">Presentes</button>
+  <button onclick="UI.menu(false);UI.medidor()">Medir meu aro</button>
+  <button onclick="UI.menu(false);UI.agendar()">Consultora em casa</button>
+  <button onclick="UI.menu(false);UI.acompanhar()">Acompanhar pedido</button>
+  <button onclick="UI.menu(false);UI.verCertificado()">Verificar certificado</button>
+</div>
+
+<section class="hero" id="inicio">
+  <canvas id="brilhos"></canvas>
+  <div class="container">
+    <div class="revelar visivel">
+      <span class="selo"><i></i><span data-marca-slogan>Pratas e Semijoias</span></span>
+      <h1>Prata que<br>conta a <em>sua</em><br><span class="prata-txt">história.</span></h1>
+      <p class="sub"><span data-marca-frase>Brilho que conta a sua história</span>. Peças com certificado de autenticidade, retirada em Sinop ou uma consultora levando a coleção até você.</p>
+      <div class="ctas">
+        <a href="#colecao" class="btn btn-claro">Ver coleção</a>
+        <button class="btn btn-borda" onclick="Vora.abrir('presente')">✦ Encontrar o presente perfeito</button>
+      </div>
+    </div>
+    <div class="hero-joia">
+      <div class="aura"></div><div class="anel"></div><div class="anel b"></div>
+      <div class="logo-hero" data-logo="full" data-tema="escuro"></div>
+    </div>
+  </div>
+  <div class="rolar">Descubra</div>
+</section>
+
+<div class="fita"><div class="faixa" id="fitaFaixa"></div></div>
+
+<section id="colecao">
+  <div class="container">
+    <div class="titulo revelar"><small id="colecaoNome">Coleção Essencial</small><h2>Feitas para <em>brilhar</em> com você</h2><p>Escolha por categoria, ocasião ou estilo — ou peça ajuda para a Vora, nossa consultora virtual.</p></div>
+    <div class="cats revelar" id="cats"></div>
+    <div id="listaCompartilhada"></div>
+    <div class="filtros revelar" id="barraFiltros">
+      <div class="busca"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6"/><path d="M13 13l4 4"/></svg><input id="fBusca" placeholder="Buscar peças, ex.: anel coração"></div>
+      <select id="fOcasiao"><option value="">Toda ocasião</option></select>
+      <select id="fEstilo"><option value="">Todo estilo</option></select>
+      <select id="fPreco"><option value="">Qualquer preço</option><option value="0-100">Até R$ 100</option><option value="100-200">R$ 100 a 200</option><option value="200-400">R$ 200 a 400</option><option value="400-99999">Acima de R$ 400</option></select>
+      <select id="fOrdem"><option value="destaque">Destaques</option><option value="novo">Novidades</option><option value="menor">Menor preço</option><option value="maior">Maior preço</option></select>
+    </div>
+    <div class="grade" id="grade"></div>
+    <div id="vazio"></div>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="container">
+    <div class="titulo revelar"><small>Experiência</small><h2>Muito além de <em>uma joia</em></h2></div>
+    <div class="exp">
+      <div class="exp-card revelar" onclick="UI.agendar()"><div class="ic"><svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 11l9-7 9 7v10H4z"/><path d="M10 21v-6h6v6"/></svg></div><h4>Consultora em casa</h4><p>Receba seu pedido em casa ou agende um atendimento personalizado com uma consultora.</p><span class="lk">Agendar atendimento →</span></div>
+      <div class="exp-card revelar" onclick="UI.verCertificado()"><div class="ic"><svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13 3l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12.5l3 3 5-6"/></svg></div><h4>Certificado digital</h4><p>Cada peça vendida ganha um código único que comprova Prata 925, data da compra e garantia.</p><span class="lk">Verificar certificado →</span></div>
+      <div class="exp-card revelar" onclick="UI.medidor()"><div class="ic"><svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="13" cy="13" r="8"/><circle cx="13" cy="13" r="5"/><path d="M13 2v3M13 21v3M2 13h3M21 13h3"/></svg></div><h4>Medidor de aro</h4><p>Descubra o número do seu anel usando a tela do celular e um anel que você já tem.</p><span class="lk">Medir agora →</span></div>
+      <div class="exp-card revelar" onclick="Vora.abrir('pagamento')"><div class="ic"><svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="6" width="20" height="14" rx="3"/><path d="M3 11h20M7 16h4"/></svg></div><h4>Pix e cartão</h4><p id="expPag">Pix com aprovação na hora ou cartão parcelado, com pagamento 100% seguro pelo Mercado Pago.</p><span class="lk">Ver condições →</span></div>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="container">
+    <div class="presente revelar">
+      <div>
+        <h2>Não sabe qual <em>presentear?</em></h2>
+        <p>Conte para a Vora para quem é, a ocasião e quanto quer investir. Ela escolhe as peças certas da nossa coleção em segundos.</p>
+        <button class="btn btn-escuro" onclick="Vora.abrir('presente')">✦ Conversar com a Vora</button>
+      </div>
+      <div class="bolhas"><span>💍 Para a namorada</span><span>🌷 Para a mãe</span><span>✨ Aniversário</span><span>🤍 Para mim</span><span>🎓 Formatura</span><span>👯 Para a amiga</span><span>💐 Casamento</span></div>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0" id="cuidados">
+  <div class="container">
+    <div class="titulo revelar"><small>Dúvidas</small><h2>Tudo sobre a sua <em>prata</em></h2></div>
+    <div class="faq revelar" id="faq"></div>
+  </div>
+</section>
+
+<footer>
+  <div class="container">
+    <div class="grid">
+      <div><div class="logo-rod" data-logo="full" data-tema="escuro"></div><p style="font-size:14px;line-height:1.7;max-width:300px" data-marca-frase></p></div>
+      <div><h5>Comprar</h5><a href="#colecao">Coleção</a><button onclick="Vora.abrir('presente')">Presentes</button><button onclick="UI.medidor()">Medir aro</button><button onclick="UI.desejos()">Lista de desejos</button></div>
+      <div><h5>Atendimento</h5><button onclick="UI.acompanhar()">Acompanhar pedido</button><button onclick="UI.agendar()">Consultora em casa</button><button onclick="UI.verCertificado()">Verificar certificado</button><a id="rodWa" href="#" target="_blank" rel="noopener">WhatsApp</a></div>
+      <div><h5>A marca</h5><a id="rodInsta" href="#" target="_blank" rel="noopener">Instagram</a><button onclick="UI.privacidade()">Política de privacidade</button><p style="font-size:13px;margin-top:6px" id="rodCidade"></p></div>
+    </div>
+    <div class="base"><span>© <span id="ano"></span> <span data-marca-nome>LUXVORA</span>. Todos os direitos reservados.</span><span>Pagamentos processados com segurança pelo Mercado Pago</span></div>
+  </div>
+</footer>
+
+<a class="wa-btn" id="waFlut" href="#" target="_blank" rel="noopener" aria-label="WhatsApp"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg></a>
+<button class="vora-btn" id="voraBtn" onclick="Vora.abrir()"><div class="vora-av"><svg width="22" height="22" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M14 9h20l8 11-18 21L6 20z"/><path d="M6 20h36"/></svg></div><span>Fale com a Vora<small>Consultora virtual · online</small></span></button>
+
+<div class="vora" id="vora">
+  <div class="vc"><div class="vora-av"><svg width="22" height="22" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M14 9h20l8 11-18 21L6 20z"/><path d="M6 20h36"/></svg></div><div><b>Vora</b><small>Consultora virtual · responde na hora</small></div>
+    <div class="acoes"><button title="Recomeçar" onclick="Vora.reiniciar()"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 9a6 6 0 1 0 2-4.5M3 3v4h4"/></svg></button><button title="Fechar" onclick="Vora.fechar()"><svg width="18" height="18" stroke="currentColor" stroke-width="1.6"><path d="M4 4l10 10M14 4L4 14"/></svg></button></div></div>
+  <div class="msgs" id="vMsgs"></div>
+  <form class="vin" onsubmit="Vora.enviar(event)"><input id="vIn" placeholder="Escreva sua dúvida…" autocomplete="off"><button aria-label="Enviar"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 9l14-6-6 14-2-6z"/></svg></button></form>
+</div>
+
+<div class="fundo" id="fundo" onclick="UI.fecharTudo()"></div>
+<aside class="gaveta" id="gSacola"><div class="cab"><h3>Sua sacola</h3><button class="fechar" onclick="UI.fecharTudo()"><svg width="18" height="18" stroke="currentColor" stroke-width="1.6"><path d="M4 4l10 10M14 4L4 14"/></svg></button></div><div class="corpo" id="sacolaCorpo"></div><div class="pe" id="sacolaPe"></div></aside>
+<aside class="gaveta" id="gDesejos"><div class="cab"><h3>Lista de desejos</h3><button class="fechar" onclick="UI.fecharTudo()"><svg width="18" height="18" stroke="currentColor" stroke-width="1.6"><path d="M4 4l10 10M14 4L4 14"/></svg></button></div><div class="corpo" id="desejosCorpo"></div><div class="pe" id="desejosPe"></div></aside>
+<div class="modal" id="modal"><div class="caixa" id="modalCaixa"></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="assets/nuvem-config.js"></script>
+<script>if (window.LX_NUVEM) { var v = '10.12.5'; ['app', 'auth', 'firestore'].forEach(function (m) { document.write('<script src="https://www.gstatic.com/firebasejs/' + v + '/firebase-' + m + '-compat.js"><\/script>'); }); }</script>
+<script src="assets/core.js"></script>
+<script src="assets/nuvem.js"></script>
+<script src="assets/vitrine.js"></script>
+</body>
+</html>
