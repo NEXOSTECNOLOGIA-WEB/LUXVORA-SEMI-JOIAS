@@ -37,6 +37,11 @@
     sino: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
     sair: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
     loja: '<path d="M3 9l1.5-5h15L21 9M3 9v11h18V9M3 9h18"/><path d="M9 20v-6h6v6"/>',
+    compras: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+    fiscal: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h6M10 17h4"/>',
+    whats: '<path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z"/><path d="M9 9.5c.3 2.2 2.3 4.2 4.5 4.5l1-1.2 1.8.8-.4 1.6c-3.6.3-7.4-3.5-7.1-7.1l1.6-.4.8 1.8z"/>',
+    lixo: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+    baixar: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
     chave: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>',
     mais: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', busca: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', baixar: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>', editar: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', lixo: '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/>',
@@ -187,6 +192,13 @@
     const u = LX.achar('usuarios', fu.uid);
     if (!u || !u.ativo) { await Nuvem.sair(); return telaLogin('Este acesso não está ativo. Fale com a administradora.'); }
     LX.auditar('Entrou no sistema', u.nome); LX.setUsuario(u); LX.salvar(); entrar(u);
+    registrarAparelho();
+  }
+  function registrarAparelho() {
+    let id = localStorage.getItem('luxvora_aparelho'); if (!id) { const a = new Uint8Array(12); crypto.getRandomValues(a); id = Array.from(a, (b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('luxvora_aparelho', id); }
+    const ua = navigator.userAgent; const nav = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Navegador';
+    const so = /iPhone|iPad/.test(ua) ? 'iPhone/iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'outro';
+    Nuvem.api('acesso', { aparelho: id, desc: nav + ' · ' + so }).catch(() => {});
   }
   function telaInstalacao() {
     $('#raiz').innerHTML = `<div class="login"><div class="lado"><div><div class="lg">${LX.logoHTML('full', 'escuro')}</div><p>Instalação na nuvem: cria a conta da administradora. Só funciona uma vez e exige a chave de instalação cadastrada no Netlify.</p></div></div>
@@ -218,14 +230,14 @@
     const m = LX.config.marca;
     const nav = LX.MODULOS.filter((g) => !g.menuUsuario).map((g) => { const its = g.itens.filter(([id]) => G.pode(id) && G.telas[id]); if (!its.length) return ''; const aberto = menuEstado()[g.grupo] === true; return `<div class="grupo-b ${aberto ? 'aberto' : ''}" data-grupo="${esc(g.grupo)}"><button class="grupo">${g.grupo}<span class="n-g" style="display:none"></span>${G.ico('seta', 14)}</button><div class="grupo-itens"><div>` + its.map(([id, nome]) => `<a class="item" href="#/${id}" data-mod="${id}">${G.ico(id)}<span>${nome}</span><span class="n" data-badge="${id}" style="display:none"></span></a>`).join('') + '</div></div></div>'; }).join('');
     const adm = (LX.MODULOS.find((g) => g.menuUsuario) || { itens: [] }).itens.filter(([id]) => G.pode(id) && G.telas[id]);
-    $('#raiz').innerHTML = `<div class="app"><aside class="side" id="side"><div class="topo-s"><div class="lg">${LX.logoHTML('full', 'escuro')}</div><div class="loja">SISTEMA DE GESTÃO</div></div><nav>${nav}</nav><div class="rod">v${LX.VERSAO} · ${NV() ? 'nuvem segura' : 'modo local'}<br><a href="index.html" target="_blank">Abrir vitrine ↗</a></div></aside>
+    $('#raiz').innerHTML = `<div class="app"><aside class="side" id="side"><div class="topo-s"><div class="lg">${LX.logoHTML('full', 'escuro')}</div><div class="loja">SISTEMA DE GESTÃO</div></div><nav>${nav}</nav><div class="rod">v${LX.VERSAO} · ${NV() ? 'nuvem segura' : 'modo local'}</div></aside>
       <div class="principal"><header class="barra"><button class="icbtn menu-mob-btn" onclick="G.$('#side').classList.toggle('on')">${G.ico('menu')}</button><div><div class="migalha" id="migalha"></div><h1 id="tituloTela"></h1></div>
         <div class="dir"><a class="icbtn" href="index.html" target="_blank" title="Abrir vitrine">${G.ico('loja')}</a><button class="icbtn" id="bNotif" title="Avisos">${G.ico('sino')}<span class="n" id="nNotif" style="display:none"></span></button>
         <button class="usuario-btn" id="bUser">${G.av(usuario.nome)}<span class="nm"><b>${esc(usuario.nome.split(' ')[0])}</b><small>${esc((LX.PAPEIS[usuario.papel] || {}).nome || usuario.papel)}</small></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button></div>
         <div class="notif" id="notif"></div>
         <div class="menu-u" id="menuU"><div class="cab"><b>${esc(usuario.nome)}</b><br><small>@${esc(usuario.usuario)} · ${esc((LX.PAPEIS[usuario.papel] || {}).nome || '')}</small></div>
-          <button onclick="G.meuPerfil()">${G.ico('usuarios', 16)} Meu perfil</button><button onclick="G.trocarSenha()">${G.ico('chave', 16)} Alterar senha</button>
-          ${adm.length ? `<hr><small style="display:block;padding:4px 12px;color:var(--suave);font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700">Administração</small>${adm.map(([id, n]) => `<a href="#/${id}">${G.ico(id, 16)} ${n === 'Configurações' ? 'Configurações da loja' : n}</a>`).join('')}<hr>` : ''}<a href="index.html" target="_blank">${G.ico('loja', 16)} Abrir vitrine</a><hr><button onclick="G.sair()" style="color:var(--erro)">${G.ico('sair', 16)} Sair</button></div>
+          <button onclick="G.meuPerfil()">${G.ico('usuarios', 16)} Minha conta e senha</button>
+          ${adm.length ? `<hr><small style="display:block;padding:4px 12px;color:var(--suave);font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700">Administração</small>${adm.map(([id, n]) => `<a href="#/${id}">${G.ico(id, 16)} ${n === 'Configurações' ? 'Configurações da loja' : n}</a>`).join('')}` : ''}<hr><button onclick="G.sair()" style="color:var(--erro)">${G.ico('sair', 16)} Sair</button></div>
       </header><main class="conteudo" id="conteudo"></main></div></div>`;
     $('#bUser').onclick = (e) => { e.stopPropagation(); $('#notif').classList.remove('on'); $('#menuU').classList.toggle('on'); };
     $('#bNotif').onclick = (e) => { e.stopPropagation(); $('#menuU').classList.remove('on'); renderNotif(); $('#notif').classList.toggle('on'); };
@@ -242,9 +254,14 @@
     G.meus(LX.db.agenda).filter((e) => e.status === 'solicitado' || (e.status === 'agendado' && !e.vendedoraId)).forEach((e) => a.push({ ic: '📅', t: e.status === 'solicitado' ? 'Visita solicitada — definir horário' : 'Visita sem consultora definida', s: e.cliente + ' · ' + LX.dataBR(e.data) + ' ' + e.hora, ir: '#/agenda' }));
     if (G.pode('estoque')) LX.produtosAtivos().filter((p) => (p.estoque || 0) <= (p.estoqueMinimo ?? LX.config.regras.estoqueMinimo)).slice(0, 8).forEach((p) => a.push({ ic: '📦', t: 'Estoque baixo: ' + p.nome, s: 'Saldo ' + (p.estoque || 0), ir: '#/estoque' }));
     if (G.pode('financeiro')) LX.db.lancamentos.filter((l) => l.status === 'pendente' && (l.vencimento || l.data) <= LX.addDias(LX.hojeISO(), 3)).forEach((l) => a.push({ ic: l.tipo === 'despesa' ? '💸' : '💰', t: (l.tipo === 'despesa' ? 'Conta a pagar: ' : 'A receber: ') + l.descricao, s: brl(l.valor) + ' · vence ' + LX.dataBR(l.vencimento || l.data), ir: '#/financeiro' }));
+    if (usuario.papel === 'dona') (LX.db.alertas || []).filter((x) => !x.lido).forEach((x) => a.push({ ic: '🔐', t: `${x.usuario} entrou de um aparelho novo`, s: (x.desc || '') + ' · ' + LX.dataHoraBR(x.ts), ir: '#/usuarios', alerta: x.id }));
+    const esperando = {}; (LX.db.avisos || []).filter((v) => v.status === 'aguardando').forEach((v) => { const p = LX.achar('produtos', v.produtoId); if (p && p.estoque > 0) esperando[p.id] = (esperando[p.id] || 0) + 1; });
+    Object.entries(esperando).forEach(([id, n]) => { const p = LX.achar('produtos', id); a.push({ ic: '💌', t: `${n} cliente(s) esperando "${p.nome}" — já chegou!`, s: 'Avise pelo WhatsApp na Central de Ações', ir: '#/acoes' }); });
+    if (G.pode('compras')) LX.db.lancamentos.filter((l) => l.aDefinir && l.status !== 'pago').forEach((l) => a.push({ ic: '🧾', t: 'Defina como foi paga: ' + l.descricao.replace(' · pagamento a definir', ''), s: brl(l.valor), ir: '#/compras?id=' + l.compraId }));
     return a;
   }
-  function renderNotif() { const a = avisos(); $('#notif').innerHTML = a.length ? a.map((x) => `<div class="it" onclick="location.hash='${x.ir}'"><span style="font-size:18px">${x.ic}</span><div><b style="font-size:13.5px">${esc(x.t)}</b><br><small style="color:var(--suave)">${esc(x.s)}</small></div></div>`).join('') : '<div style="padding:24px;text-align:center;color:var(--suave)">Tudo em dia ✨</div>'; }
+  function renderNotif() { const a = avisos(); $('#notif').innerHTML = a.length ? a.map((x) => `<div class="it" onclick="${x.alerta ? `G.alertaLido('${x.alerta}');` : ''}location.hash='${x.ir}'"><span style="font-size:18px">${x.ic}</span><div><b style="font-size:13.5px">${esc(x.t)}</b><br><small style="color:var(--suave)">${esc(x.s)}</small></div></div>`).join('') : '<div style="padding:24px;text-align:center;color:var(--suave)">Tudo em dia ✨</div>'; }
+  G.alertaLido = (id) => { const x = (LX.db.alertas || []).find((y) => y.id === id); if (x) { x.lido = true; LX.salvar(); } };
   function badges() {
     if (!usuario || !$('#nNotif')) return;
     const n = avisos().length; const b = $('#nNotif'); b.textContent = n; b.style.display = n ? '' : 'none';
@@ -291,8 +308,8 @@
   };
   G.meuPerfil = () => {
     const u = usuario; const p = LX.PAPEIS[u.papel] || {};
-    G.modal({ titulo: 'Meu perfil', tam: 'p', html: `<div class="linha" style="margin-bottom:16px">${G.av(u.nome, 54)}<div><b style="font-size:17px">${esc(u.nome)}</b><br><small style="color:var(--suave)">@${esc(u.usuario)} · ${esc(p.nome || u.papel)}</small></div></div><div class="grid"><div class="campo"><label>Nome de exibição</label><input name="nome" value="${esc(u.nome)}"></div><div class="campo"><label>WhatsApp</label><input name="whatsapp" value="${esc(u.whatsapp || '')}"></div></div><p style="font-size:12.5px;color:var(--suave);margin-top:12px">Comissão: ${u.comissao || 0}% · Telas liberadas: ${u.papel === 'dona' ? 'todas' : (u.mods || []).length}</p>`,
-      botoes: [{ txt: 'Fechar' }, { txt: 'Salvar', cls: 'btn-p', fn: async (j) => { const f = G.lerForm(j); if (f.nome.length < 3) throw new Error('Nome muito curto'); if (NV()) { await Nuvem.api('perfil', f); Object.assign(usuario, f); } else usuario = LX.atualizar('usuarios', u.id, f); montar(); G.toast('Perfil atualizado'); } }] });
+    G.modal({ titulo: 'Minha conta', tam: 'p', html: `<div class="linha" style="margin-bottom:16px">${G.av(u.nome, 54)}<div><b style="font-size:17px">${esc(u.nome)}</b><br><small style="color:var(--suave)">@${esc(u.usuario)} · ${esc(p.nome || u.papel)}</small></div></div><div class="grid"><div class="campo"><label>Nome de exibição</label><input name="nome" value="${esc(u.nome)}"></div><div class="campo"><label>WhatsApp</label><input name="whatsapp" value="${esc(u.whatsapp || '')}"></div></div><p style="font-size:12.5px;color:var(--suave);margin-top:12px">Comissão: ${u.comissao || 0}% · Telas liberadas: ${u.papel === 'dona' ? 'todas' : (u.mods || []).length}</p>`,
+      botoes: [{ txt: 'Alterar senha', fn: () => setTimeout(() => G.trocarSenha(), 50) }, { txt: 'Fechar' }, { txt: 'Salvar', cls: 'btn-p', fn: async (j) => { const f = G.lerForm(j); if (f.nome.length < 3) throw new Error('Nome muito curto'); if (NV()) { await Nuvem.api('perfil', f); Object.assign(usuario, f); } else usuario = LX.atualizar('usuarios', u.id, f); montar(); G.toast('Perfil atualizado'); } }] });
   };
 
   G.iniciar = function () {

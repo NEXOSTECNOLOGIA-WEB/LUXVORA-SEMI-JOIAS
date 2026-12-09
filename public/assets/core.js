@@ -71,6 +71,8 @@
     regras: { impostoPct: 0, garantiaDias: 90, estoqueMinimo: 1, expirarPendenteHoras: 24, metaMensal: 0, margemAlvo: 55 },
     categorias: ['Anéis', 'Brincos', 'Colares', 'Pulseiras', 'Pingentes', 'Tornozeleiras', 'Conjuntos', 'Piercings', 'Masculino'],
     social: { tom: 'elegante', publico: 'Mulheres de 18 a 45 anos em Sinop e região', hashtags: '#luxvora #prata925 #joiasdeprata #sinop #sinopmt #semijoias #acessorios', emojis: true },
+    mei: { dasMensal: 82.05, tetos: { 2026: 81000, 2027: 110000, 2028: 140000 }, embalagemPeca: 3, comissaoMedia: 5, metodoBase: 'credito' },
+    fiscal: { emiteNF: false, cnpj: '', ie: '', ncmPrata: '7113.11.00', ncmSemijoia: '7117.19.00', cfop: '5102', emissorUrl: 'https://emissornfe.sebrae.com.br' },
     vitrine: { aviso: 'Peças em Prata 925 com certificado de autenticidade', mostrarEsgotados: true, colecaoDestaque: 'Coleção Essencial' }
   };
 
@@ -82,8 +84,8 @@
   const MODULOS = [
     { grupo: 'Visão geral', itens: [['dashboard', 'Painel'], ['analista', 'Analista IA']] },
     { grupo: 'Vendas', itens: [['pedidos', 'Vendas'], ['entregas', 'Entregas'], ['pdv', 'Nova venda'], ['agenda', 'Agenda'], ['clientes', 'Clientes'], ['cupons', 'Cupons']] },
-    { grupo: 'Catálogo', itens: [['produtos', 'Produtos'], ['estoque', 'Estoque'], ['fornecedores', 'Fornecedores']] },
-    { grupo: 'Financeiro', itens: [['dre', 'Análise mensal'], ['financeiro', 'Lançamentos'], ['comissoes', 'Comissões']] },
+    { grupo: 'Catálogo', itens: [['produtos', 'Produtos'], ['compras', 'Compras e NF'], ['estoque', 'Estoque'], ['fornecedores', 'Fornecedores']] },
+    { grupo: 'Financeiro', itens: [['dre', 'Análise mensal'], ['financeiro', 'Lançamentos'], ['comissoes', 'Comissões e metas'], ['fiscal', 'MEI e notas fiscais']] },
     { grupo: 'Marketing & IA', itens: [['social', 'Estúdio Social IA'], ['acoes', 'Central de Ações'], ['conversas', 'Conversas da Vora']] },
     { grupo: 'Administração', menuUsuario: true, itens: [['usuarios', 'Usuários'], ['config', 'Configurações'], ['auditoria', 'Auditoria']] }
   ];
@@ -92,17 +94,17 @@
     dona: { nome: 'Dona / Administradora', mods: TODOS_MODULOS, verTudo: true },
     gerente: { nome: 'Gerente', mods: TODOS_MODULOS.filter((m) => !['usuarios', 'auditoria'].includes(m)), verTudo: true },
     vendedora: { nome: 'Vendedora / Consultora', mods: ['dashboard', 'pedidos', 'entregas', 'pdv', 'agenda', 'clientes', 'produtos'], verTudo: false },
-    financeiro: { nome: 'Financeiro', mods: ['dashboard', 'financeiro', 'dre', 'comissoes', 'pedidos', 'analista'], verTudo: true },
+    financeiro: { nome: 'Financeiro', mods: ['dashboard', 'financeiro', 'dre', 'comissoes', 'fiscal', 'compras', 'pedidos', 'analista'], verTudo: true },
     marketing: { nome: 'Marketing', mods: ['dashboard', 'social', 'acoes', 'conversas', 'produtos', 'clientes', 'cupons'], verTudo: true }
   };
 
   /* ---------------- banco local ---------------- */
   function vazio() {
     return {
-      versao: VERSAO, criadoEm: agoraISO(), seq: { pedido: 1000 },
+      versao: VERSAO, criadoEm: agoraISO(), seq: { pedido: 1000, compra: 0 },
       config: clone(CONFIG_PADRAO),
       usuarios: [], produtos: [], fornecedores: [], clientes: [], pedidos: [], agenda: [],
-      lancamentos: [], movimentos: [], cupons: [], certificados: [], posts: [], conversas: [], auditoria: [], leads: []
+      lancamentos: [], movimentos: [], cupons: [], certificados: [], posts: [], conversas: [], auditoria: [], leads: [], compras: [], avisos: [], alertas: []
     };
   }
   function mesclar(base, add) {
@@ -426,6 +428,126 @@
   }
   const acharCertificado = (cod) => db.certificados.find((c) => norm(c.codigo) === norm(cod));
 
+  /* ---------------- MEI: teto, DAS e precificação ---------------- */
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  function tetoMEI(ano = new Date().getFullYear()) { const t = (db.config.mei && db.config.mei.tetos) || {}; const anos = Object.keys(t).map(Number).filter((a) => a <= ano).sort(); return Number(t[ano] || (anos.length ? t[anos[anos.length - 1]] : 81000)) || 81000; }
+  function situacaoMEI(ano = new Date().getFullYear()) {
+    const de = ano + '-01-01'; const ate = ano + '-12-31';
+    const ps = pedidosPagos(de, ate); const fat = ps.reduce((s, p) => s + p.total, 0);
+    const hoje = new Date(); const ini = new Date(ano, 0, 1); const dias = ano === hoje.getFullYear() ? Math.max(1, Math.round((hoje - ini) / 864e5) + 1) : 365;
+    const teto = tetoMEI(ano); const proj = ano === hoje.getFullYear() ? fat / dias * 365 : fat;
+    const meses = Array.from({ length: 12 }, (_, m) => { const k = ano + '-' + pad(m + 1); return r2(ps.filter((p) => (p.pagamento.pagoEm || p.criadoEm).slice(0, 7) === k).reduce((s, p) => s + p.total, 0)); });
+    const comNF = r2(ps.filter((p) => p.nf && p.nf.numero).reduce((s, p) => s + p.total, 0));
+    return { ano, faturado: r2(fat), teto, pct: teto ? fat / teto * 100 : 0, projecao: r2(proj), restante: r2(teto - fat), mediaMensalPermitida: r2(teto / 12), meses, comNF, semNF: r2(fat - comNF), das: r2((db.config.mei.dasMensal || 0) * 12) };
+  }
+  function pecasPorMes() {
+    const de = addDias(hojeISO(), -90); const pecas = pedidosPagos(de).reduce((s, p) => s + p.itens.reduce((a, i) => a + i.qtd, 0), 0);
+    return Math.max(10, Math.round(pecas / 3));
+  }
+  // custo de cada peça vendida considerando tudo que um MEI paga
+  function precificar(custo, preco, metodo) {
+    const c = db.config; const mei = c.mei || {}; metodo = metodo || mei.metodoBase || 'credito';
+    custo = Number(custo) || 0; preco = Number(preco) || 0;
+    const taxaPct = Number(c.pagamento.taxas[metodo] || 0); const comPct = Number(mei.comissaoMedia || 0); const impPct = Number(c.regras.impostoPct || 0);
+    const das = r2((mei.dasMensal || 0) / pecasPorMes()); const emb = Number(mei.embalagemPeca || 0);
+    const taxa = r2(preco * taxaPct / 100); const comissao = r2(preco * comPct / 100); const imposto = r2(preco * impPct / 100);
+    const lucro = r2(preco - custo - taxa - comissao - imposto - das - emb);
+    const margemAlvo = Number(c.regras.margemAlvo || 0);
+    const div = 1 - (taxaPct + comPct + impPct + margemAlvo) / 100;
+    const sugerido = div > 0.05 ? Math.ceil((custo + das + emb) / div) - 0.1 : 0;
+    const equilibrio = (1 - (taxaPct + comPct + impPct) / 100) > 0 ? r2((custo + das + emb) / (1 - (taxaPct + comPct + impPct) / 100)) : 0;
+    return { custo, preco, taxa, taxaPct, comissao, comPct, imposto, impPct, das, embalagem: emb, lucro, margem: preco ? lucro / preco * 100 : 0, markup: custo ? preco / custo : 0, sugerido: r2(sugerido), equilibrio, metodo };
+  }
+
+  /* ---------------- compras (entrada de mercadoria + contas a pagar) ---------------- */
+  function parcelasCompra(total, pg, dataBase) {
+    const forma = pg && pg.forma; const base = dataBase || hojeISO();
+    if (forma === 'avista') return [{ n: 1, venc: (pg.parcelas && pg.parcelas[0] && pg.parcelas[0].venc) || base, valor: r2(total), pago: true }];
+    if (forma === 'parcelado') {
+      if (Array.isArray(pg.parcelas) && pg.parcelas.length) { const soma = pg.parcelas.reduce((s, x) => s + (Number(x.valor) || 0), 0); if (Math.abs(soma - total) > 0.05) throw new Error('A soma das parcelas (' + soma.toFixed(2) + ') não bate com o total da compra (' + total.toFixed(2) + ')'); return pg.parcelas.map((x, i) => ({ n: i + 1, venc: x.venc, valor: r2(x.valor), pago: false })); }
+      const n = Math.max(1, Math.min(24, Number(pg.qtd) || 1)); const v = Math.floor(total / n * 100) / 100;
+      return Array.from({ length: n }, (_, i) => { const d = new Date(base + 'T12:00:00'); d.setMonth(d.getMonth() + i + 1); return { n: i + 1, venc: hojeISO(d), valor: i === n - 1 ? r2(total - v * (n - 1)) : v, pago: false }; });
+    }
+    return [{ n: 1, venc: addDias(base, 30), valor: r2(total), pago: false, aDefinir: true }];
+  }
+  function lancarParcelas(compra, parcelas) {
+    parcelas.forEach((x) => db.lancamentos.push({ id: uid('lc_'), criadoEm: agoraISO(), tipo: 'despesa', categoria: 'Compra de mercadoria', descricao: `Compra #${compra.numero} — ${compra.fornecedorNome || 'fornecedor'}${compra.nf && compra.nf.numero ? ' · NF ' + compra.nf.numero : ''}${parcelas.length > 1 ? ` (${x.n}/${parcelas.length})` : ''}${x.aDefinir ? ' · pagamento a definir' : ''}`, valor: x.valor, data: x.pago ? x.venc : '', vencimento: x.venc, status: x.pago ? 'pago' : 'pendente', compraId: compra.id, aDefinir: !!x.aDefinir, auto: true }));
+  }
+  function registrarCompra(d) {
+    const itens = (d.itens || []).filter((i) => Number(i.qtd) > 0);
+    if (!itens.length) throw new Error('Inclua ao menos uma peça');
+    const bruto = itens.reduce((s, i) => s + Number(i.qtd) * Number(i.custoUnit || 0), 0);
+    const extra = (Number(d.frete) || 0) + (Number(d.outras) || 0) - (Number(d.desconto) || 0);
+    const total = r2(bruto + extra);
+    db.seq.compra = (db.seq.compra || 0) + 1;
+    const compra = { id: uid('cp_'), numero: db.seq.compra, criadoEm: agoraISO(), data: d.data || hojeISO(), fornecedorId: d.fornecedorId || '', fornecedorNome: d.fornecedorNome || '', nf: d.nf || {}, frete: r2(d.frete), outras: r2(d.outras), desconto: r2(d.desconto), bruto: r2(bruto), total, obs: d.obs || '', usuario: usuarioAtual ? usuarioAtual.nome : '', itens: [], pagamento: { forma: (d.pagamento && d.pagamento.forma) || 'definir' } };
+    itens.forEach((i) => {
+      const qtd = Math.floor(Number(i.qtd)); const cu = Number(i.custoUnit) || 0;
+      const rateio = bruto ? extra * (qtd * cu / bruto) / qtd : 0; const custoFinal = r2(cu + rateio);
+      let p = i.produtoId ? achar('produtos', i.produtoId) : null;
+      if (!p) {
+        p = { id: uid('pr_'), criadoEm: agoraISO(), nome: i.nome || 'Peça sem nome', categoria: i.categoria || db.config.categorias[0], preco: Number(i.precoVenda) || 0, precoPromo: 0, custo: custoFinal, estoque: 0, estoqueMinimo: db.config.regras.estoqueMinimo, ativo: false, fotos: [], estilos: [], ocasioes: [], tamanhos: [], publico: 'Feminino', material: i.material || 'Prata 925', sku: i.sku || '', ean: i.ean || '', codFornecedor: i.codFornecedor || '', fornecedorId: compra.fornecedorId, ncm: i.ncm || '', descricao: '' };
+        db.produtos.push(p);
+      } else {
+        const est = Math.max(0, Number(p.estoque) || 0);
+        p.custo = est > 0 ? r2((est * (Number(p.custo) || 0) + qtd * custoFinal) / (est + qtd)) : custoFinal;
+        if (Number(i.precoVenda) > 0) p.preco = Number(i.precoVenda);
+        if (i.ean && !p.ean) p.ean = i.ean; if (i.codFornecedor && !p.codFornecedor) p.codFornecedor = i.codFornecedor; if (i.ncm && !p.ncm) p.ncm = i.ncm;
+        p.atualizadoEm = agoraISO();
+      }
+      movEstoque(p.id, qtd, 'entrada', 'Compra #' + compra.numero + (compra.nf.numero ? ' · NF ' + compra.nf.numero : ''), compra.id);
+      compra.itens.push({ produtoId: p.id, nome: p.nome, qtd, custoUnit: r2(cu), custoFinal, precoVenda: Number(p.preco) || 0, novo: !i.produtoId });
+    });
+    const parc = parcelasCompra(total, d.pagamento, compra.data);
+    compra.pagamento.parcelas = parc.map((x) => ({ n: x.n, venc: x.venc, valor: x.valor }));
+    db.compras.unshift(compra); lancarParcelas(compra, parc);
+    if (compra.fornecedorId) { const f = achar('fornecedores', compra.fornecedorId); if (f) f.ultimaCompra = compra.data; }
+    auditar('Compra lançada', `#${compra.numero} — ${compra.fornecedorNome} — R$ ${total.toFixed(2)}`); salvar();
+    return compra;
+  }
+  function definirPagamentoCompra(id, pg) {
+    const c = achar('compras', id); if (!c) throw new Error('Compra não encontrada');
+    const ls = db.lancamentos.filter((l) => l.compraId === id); const pago = ls.filter((l) => l.status === 'pago').reduce((s, l) => s + l.valor, 0);
+    const resta = r2(c.total - pago); if (resta <= 0) throw new Error('Esta compra já está totalmente paga');
+    db.lancamentos = db.lancamentos.filter((l) => !(l.compraId === id && l.status !== 'pago'));
+    const parc = parcelasCompra(resta, pg, hojeISO()); lancarParcelas(c, parc);
+    c.pagamento = { forma: pg.forma, parcelas: parc.map((x) => ({ n: x.n, venc: x.venc, valor: x.valor })) };
+    auditar('Pagamento da compra definido', `#${c.numero} — ${pg.forma}`); salvar(); return c;
+  }
+  function excluirCompra(id) {
+    const c = achar('compras', id); if (!c) return;
+    for (const i of c.itens) { const p = achar('produtos', i.produtoId); if (p && (Number(p.estoque) || 0) < i.qtd) throw new Error(`Não dá para excluir: "${i.nome}" já teve peças vendidas (estoque atual ${p.estoque}). Faça um ajuste de estoque se precisar.`); }
+    c.itens.forEach((i) => movEstoque(i.produtoId, -i.qtd, 'saida', 'Compra #' + c.numero + ' excluída', c.id));
+    db.lancamentos = db.lancamentos.filter((l) => l.compraId !== id);
+    db.compras = db.compras.filter((x) => x.id !== id);
+    auditar('Compra excluída', `#${c.numero} — ${c.fornecedorNome}`); salvar();
+  }
+
+  /* ---------------- metas e mensagens ---------------- */
+  function metasMes(ref = new Date()) {
+    const de = inicioMes(ref); const ate = fimMes(ref); const ps = pedidosPagos(de, ate);
+    return db.usuarios.filter((u) => u.ativo !== false && (Number(u.meta) > 0 || ps.some((p) => p.vendedoraId === u.id))).map((u) => {
+      const meus = ps.filter((p) => p.vendedoraId === u.id); const vendido = r2(meus.reduce((s, p) => s + p.total, 0)); const meta = Number(u.meta) || 0;
+      return { id: u.id, nome: u.nome, meta, vendido, vendas: meus.length, pct: meta ? vendido / meta * 100 : 0, comissao: r2(vendido * (Number(u.comissao) || 0) / 100), falta: r2(Math.max(0, meta - vendido)) };
+    }).sort((a, b) => b.vendido - a.vendido);
+  }
+  function mensagemPedido(p, tipo) {
+    const m = db.config.marca; const nome = (p.cliente.nome || '').split(' ')[0] || 'tudo bem'; const loja = m.nome || 'LUXVORA';
+    const itens = p.itens.map((i) => `• ${i.qtd}x ${i.nome}`).join('\n');
+    const quando = p.entrega && p.entrega.data ? `${dataBR(p.entrega.data)}${p.entrega.hora ? ' às ' + p.entrega.hora : ''}` : 'no horário combinado';
+    const T = {
+      confirmado: `Oi, ${nome}! ✨ Aqui é da ${loja}.\nRecebemos o pagamento do seu pedido #${p.numero}:\n${itens}\nTotal: R$ ${p.total.toFixed(2).replace('.', ',')}\nJá estamos preparando tudo com carinho! 💎`,
+      agendado: `Oi, ${nome}! Seu pedido #${p.numero} da ${loja} está agendado para ${quando} (${p.entrega.tipo === 'visita' ? 'nossa consultora vai até você' : 'retirada'}). Qualquer coisa é só chamar! 🤍`,
+      separado: `Oi, ${nome}! Seu pedido #${p.numero} está separado e prontinho ✨ ${p.entrega.tipo === 'visita' ? 'Nossa consultora leva até você em ' + quando + '.' : 'Pode retirar em ' + quando + '.'}`,
+      rota: `Oi, ${nome}! 🚗 Nossa consultora saiu para levar seu pedido #${p.numero}. Daqui a pouco ela chega!`,
+      entregue: `${nome}, obrigada por escolher a ${loja}! 💎\nSeu certificado de autenticidade pode ser conferido no nosso site.\nSe amou, marca a gente no Instagram${m.instagram ? ' ' + m.instagram : ''} — vamos adorar ver! 🤍`,
+      pix: `Oi, ${nome}! Vi que o Pix do pedido #${p.numero} ainda não foi pago. Quer que eu te mande o código de novo? As peças ficam reservadas por pouco tempo ✨`,
+      pos: `Oi, ${nome}! Tudo bem com sua peça da ${loja}? 💎 Lembrete de cuidado: guarde separada, longe de perfume e água, e limpe com flanela. Qualquer dúvida estou aqui!`
+    };
+    return T[tipo] || T.confirmado;
+  }
+  const linkWhats = (fone, texto) => waLink(fone, texto || '');
+
   /* ---------------- indicadores ---------------- */
   function pedidosPagos(de, ate) {
     return db.pedidos.filter((p) => p.pagamento.status === 'aprovado' && (!de || (p.pagamento.pagoEm || p.criadoEm).slice(0, 10) >= de) && (!ate || (p.pagamento.pagoEm || p.criadoEm).slice(0, 10) <= ate));
@@ -486,7 +608,8 @@
     upsertCliente, statsCliente, validarCupom, horariosDoDia, slotsDisponiveis, proximosDiasComHorario,
     criarPedido, pagarPedido, mudarStatusPedido, cancelarPedido, expirarPendentes, gerarCertificados, acharCertificado,
     pedidosPagos, kpis, inicioMes, fimMes, datasComemorativas, proximasDatas,
-    exportar, importar, zerarTudo
+    exportar, importar, zerarTudo,
+    tetoMEI, situacaoMEI, pecasPorMes, precificar, registrarCompra, definirPagamentoCompra, excluirCompra, metasMes, mensagemPedido, linkWhats
   };
   if (typeof module === 'object' && module.exports) module.exports = global.LX;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -93,10 +93,11 @@
         desenharFotos();
         const preco = () => {
           const f = G.lerForm(j); const v = (f.precoPromo && f.precoPromo < f.preco) ? f.precoPromo : f.preco; const c = f.custo || 0;
-          if (!v) { $('#epPreco', j).innerHTML = ''; return; }
-          const mp = LX.margemReal(v, c, 'pix'), mc = LX.margemReal(v, c, 'credito'); const sug = c ? LX.precoSugerido(c) : 0;
-          $('#epPreco', j).innerHTML = `<div class="info-t" style="display:flex;gap:18px;flex-wrap:wrap;align-items:center"><span>💡 <b>Lucro por venda:</b> ${brl(mp.lucro)} no Pix (${LX.num(mp.pct, 0)}%) · ${brl(mc.lucro)} no crédito (${LX.num(mc.pct, 0)}%)</span>${c ? `<span>Markup ${LX.num(v / c, 1)}x</span><span>Preço sugerido p/ margem de ${LX.config.regras.margemAlvo}%: <b>${brl(sug)}</b> <button type="button" class="btn btn-sm btn-s" id="epSug">usar</button></span>` : ''}</div>`;
-          const s = $('#epSug', j); if (s) s.onclick = () => { $('[name=preco]', j).value = sug.toFixed(2); preco(); };
+          if (!v && !c) { $('#epPreco', j).innerHTML = ''; return; }
+          const r = LX.precificar(c, v || 0); const pix = LX.precificar(c, v || 0, 'pix');
+          $('#epPreco', j).innerHTML = `<div class="info-t"><div class="linha" style="gap:18px;flex-wrap:wrap;align-items:center">${v ? `<span>💡 <b>Lucro real por peça:</b> <b style="color:${r.lucro > 0 ? 'var(--ok)' : 'var(--erro)'}">${brl(r.lucro)}</b> no crédito (${LX.num(r.margem, 0)}%) · ${brl(pix.lucro)} no Pix</span>` : ''}${c ? `<span>Mínimo sem prejuízo: <b>${brl(r.equilibrio)}</b></span><span>Sugerido p/ margem de ${LX.config.regras.margemAlvo}%: <b>${brl(r.sugerido)}</b> <button type="button" class="btn btn-g btn-sm" id="epSug">usar</button></span>` : ''}</div>
+            ${v ? `<small style="display:block;margin-top:6px;color:var(--suave)">Venda ${brl(v)} − custo ${brl(c)} − taxa ${brl(r.taxa)} (${r.taxaPct}%) − comissão ${brl(r.comissao)} − embalagem ${brl(r.embalagem)} − DAS MEI ${brl(r.das)}/peça${r.imposto ? ' − imposto ' + brl(r.imposto) : ''} = ${brl(r.lucro)}</small>` : ''}</div>`;
+          const sb = $('#epSug', j); if (sb) sb.onclick = () => { $('[name=preco]', j).value = r.sugerido.toFixed(2); preco(); };
         };
         ['preco', 'precoPromo', 'custo'].forEach((n) => $(`[name=${n}]`, j).oninput = preco); preco();
         $('#epIA', j).onclick = () => { const f = G.lerForm(j); if (!f.nome) return G.toast('Preencha o nome primeiro', 'er'); $('[name=descricao]', j).value = G.gerarDescricao(f); G.toast('Descrição criada — revise e ajuste se quiser'); };
@@ -132,20 +133,11 @@
       }
     }
   });
+  // entrada de estoque = uma compra (assim o custo médio, o financeiro e o histórico ficam num lugar só)
   function entrada(id) {
-    const p = LX.achar('produtos', id);
-    G.modal({ titulo: 'Entrada de estoque — ' + esc(p.nome), html: `<div class="fg"><div class="campo"><label>Quantidade</label><input type="number" min="1" name="qtd" value="1"></div><div class="campo"><label>Custo unitário (R$)</label><input type="number" step="0.01" name="custo" value="${p.custo || ''}"></div>
-      <div class="campo"><label>Fornecedor</label><select name="fornecedorId">${G.opts(LX.db.fornecedores.map((f) => [f.id, f.nome]), p.fornecedorId, 'Não informado')}</select></div><div class="campo"><label>Nota / referência</label><input name="ref" placeholder="opcional"></div>
-      <div class="campo full"><label class="check"><input type="checkbox" name="lancar" checked> Lançar a compra no financeiro</label></div>
-      <div class="campo"><label>Situação do pagamento</label><select name="status">${G.opts([['pago', 'Já pago'], ['pendente', 'A pagar']], 'pago')}</select></div><div class="campo"><label>Vencimento</label><input type="date" name="venc" value="${LX.hojeISO()}"></div></div><p class="ajuda" style="font-size:12px;color:var(--suave);margin-top:8px">O custo médio da peça é recalculado automaticamente.</p>`,
-      botoes: [{ txt: 'Cancelar' }, { txt: 'Registrar entrada', cls: 'btn-p', fn: (j) => {
-        const f = G.lerForm(j); const q = Math.floor(f.qtd); if (!(q > 0)) throw new Error('Quantidade inválida');
-        const cu = f.custo || p.custo || 0; const saldo = Math.max(0, p.estoque || 0);
-        p.custo = Math.round(((saldo * (p.custo || 0)) + q * cu) / (saldo + q) * 100) / 100; if (f.fornecedorId) p.fornecedorId = f.fornecedorId;
-        LX.movEstoque(id, q, 'entrada', 'Compra' + (f.ref ? ' — ' + f.ref : ''), f.fornecedorId);
-        if (f.lancar && cu) LX.db.lancamentos.push({ id: LX.uid('lc_'), criadoEm: LX.agoraISO(), tipo: 'despesa', categoria: 'Compra de mercadoria', descricao: `Compra ${q}× ${p.nome}`, valor: Math.round(q * cu * 100) / 100, data: f.status === 'pago' ? LX.hojeISO() : f.venc, vencimento: f.venc, status: f.status, fornecedorId: f.fornecedorId });
-        LX.auditar('Entrada de estoque', `${q}× ${p.nome}`); LX.salvar(); G.toast('Entrada registrada'); G.recarregar();
-      } }] });
+    const p = LX.achar('produtos', id); if (!p) return;
+    if (!G.pode('compras')) return G.toast('Peça para quem cuida das compras lançar a entrada', 'er');
+    G.novaCompra({ fornecedorId: p.fornecedorId || '', itens: [{ produtoId: id, qtd: 1, custoUnit: p.custo || 0, precoVenda: p.preco || 0 }], pagamento: { forma: 'avista' } });
   }
   function ajuste(id) {
     const p = LX.achar('produtos', id);

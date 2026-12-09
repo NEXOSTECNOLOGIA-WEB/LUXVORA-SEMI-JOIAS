@@ -174,6 +174,7 @@
       const a = cfg().atendimento; const dias = proxDias();
       if (!ck.entrega.data && dias.length) ck.entrega.data = dias[0];
       const slots = ck.entrega.data ? LX.slotsDisponiveis(ck.entrega.data) : [];
+      if (NV() && Nuvem.conta.perfil && Nuvem.conta.perfil.perfil) { const pf = Nuvem.conta.perfil.perfil; h += `<div class="quem"><span>Comprando como <b>${esc(pf.nome)}</b> · ${esc(pf.whatsapp)}</span><button class="lk" onclick="UI.conta('dados')">alterar</button></div>`; }
       h += `<h3>Como você quer receber?</h3><p class="sub">Atendemos ${esc(cfg().marca.cidade)} — escolha o melhor jeito para você.</p><div class="opcoes">
         ${a.retirada ? `<button class="opcao ${ck.entrega.tipo === 'retirada' ? 'on' : ''}" data-tipo="retirada"><span class="ic"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 9l8-6 8 6v10H3z"/></svg></span><span><b>Retirar com a gente</b><small>${esc(cfg().marca.enderecoRetirada)}</small></span></button>` : ''}
         ${a.visitas ? `<button class="opcao ${ck.entrega.tipo === 'visita' ? 'on' : ''}" data-tipo="visita"><span class="ic"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="7" r="4"/><path d="M3 20c1-4 4-6 8-6s7 2 8 6"/></svg></span><span><b>Consultora vai até você</b><small>Ela leva o seu pedido até você, no horário combinado.</small></span></button>` : ''}
@@ -210,7 +211,7 @@
   }
   function ligarCheckout() {
     const erro = (t) => { $('#ckErro').textContent = t; };
-    const volta = $('#ckVolta'); if (volta) volta.onclick = () => { ck.passo--; renderCheckout(); };
+    const volta = $('#ckVolta'); if (volta) volta.onclick = () => { if (NV() && ck.passo === 2) return UI.fecharTudo(); ck.passo--; renderCheckout(); };
     if (ck.passo === 1) {
       $('#ckProx').onclick = () => {
         const d = { nome: $('#ckNome').value.trim(), whatsapp: $('#ckFone').value.trim(), email: $('#ckEmail').value.trim(), aniversario: $('#ckNiver').value, consentimento: $('#ckLgpd').checked };
@@ -406,13 +407,16 @@
         $('#qP', c).onclick = () => { qtd = Math.min(p.estoque, qtd + 1); $('#qN', c).textContent = qtd; };
         $('#pAdd', c).onclick = () => { if ((p.tamanhos || []).length && !tam) return toast('Escolha o aro 💍'); adicionar(p.id, qtd, tam); UI.carrinho(); };
       }
-      if ($('#pAvise', c)) $('#pAvise', c).onclick = () => { Vora.abrir(); Vora.dizer(`Quer que eu avise quando "${p.nome}" voltar? Me passe seu nome e WhatsApp aqui, ou fale direto com a equipe.`, ['Falar com a equipe']); };
+      if ($('#pAvise', c) && NV()) $('#pAvise', c).onclick = () => UI.aviseme(p.id);
+      else if ($('#pAvise', c)) $('#pAvise', c).onclick = () => { Vora.abrir(); Vora.dizer(`Quer que eu avise quando "${p.nome}" voltar? Me passe seu nome e WhatsApp aqui, ou fale direto com a equipe.`, ['Falar com a equipe']); };
       history.replaceState(null, '', '?p=' + p.id);
     },
     checkout() {
       if (!itensSacola().length) return;
-      const salvo = ls.get('luxvora_cliente', {});
-      ck = { passo: 1, dados: { ...salvo }, entrega: { tipo: cfg().atendimento.retirada ? 'retirada' : 'visita', data: '', hora: '' }, metodo: cfg().pagamento.pix ? 'pix' : 'credito', parcelas: 1, cupom: '' };
+      if (NV()) { const pf = Nuvem.conta.perfil; if (!Nuvem.conta.logada() || !pf || !pf.cadastro) return UI.conta(Nuvem.conta.logada() ? 'completar' : 'entrar', () => UI.checkout(), 'Para finalizar a compra, entre ou crie sua conta — leva 1 minuto e seus dados ficam salvos para as próximas.'); }
+      const pfp = NV() ? Nuvem.conta.perfil.perfil : null;
+      const salvo = pfp ? { nome: pfp.nome, whatsapp: pfp.whatsapp, email: pfp.email, aniversario: pfp.aniversario, consentimento: true } : ls.get('luxvora_cliente', {});
+      ck = { passo: NV() ? 2 : 1, dados: { ...salvo }, entrega: { tipo: cfg().atendimento.retirada ? 'retirada' : 'visita', data: '', hora: '', endereco: pfp ? [pfp.endereco, pfp.numero, pfp.complemento].filter(Boolean).join(', ') : '', bairro: pfp ? pfp.bairro : '' }, metodo: cfg().pagamento.pix ? 'pix' : 'credito', parcelas: 1, cupom: '' };
       modal('', 'm'); renderCheckout();
       if (NV()) Nuvem.atualizarHorarios().then(() => { if (ck && ck.passo === 2) renderCheckout(); });
     },
@@ -452,6 +456,81 @@
         };
       }
       render();
+    },
+    async aviseme(id) {
+      const p = LX.achar('produtos', id);
+      if (!Nuvem.conta.logada() || !(Nuvem.conta.perfil && Nuvem.conta.perfil.cadastro)) return UI.conta(Nuvem.conta.logada() ? 'completar' : 'entrar', () => UI.aviseme(id), `Entre na sua conta para avisarmos quando "${p ? p.nome : 'a peça'}" voltar.`);
+      try { const r = await Nuvem.api('aviseme', { produtoId: id }); UI.fecharTudo(); toast(r.ja ? 'Você já está na lista — avisaremos pelo WhatsApp 💌' : '💌 Combinado! Avisaremos pelo WhatsApp quando chegar.'); } catch (e) { toast(e.message); }
+    },
+    /* Minha conta: entrar, criar, completar cadastro, dados, pedidos */
+    conta(modo, depois, motivo, fresco) {
+      if (!NV()) return toast('Cadastro disponível na versão publicada da loja.');
+      if (typeof depois === 'function') UI._depoisConta = depois;
+      if (!modo) modo = Nuvem.conta.logada() ? ((Nuvem.conta.perfil && Nuvem.conta.perfil.cadastro) ? 'pedidos' : 'completar') : 'entrar';
+      const pf = (Nuvem.conta.perfil && Nuvem.conta.perfil.perfil) || {};
+      const campos = (d, novo) => `<div class="grid2">
+        <div class="campo"><label>Nome completo *</label><input id="cNome" value="${esc(d.nome || '')}" maxlength="80" autocomplete="name"></div>
+        <div class="campo"><label>WhatsApp *</label><input id="cFone" inputmode="tel" value="${esc(d.whatsapp || '')}" placeholder="(66) 9 9999-9999" autocomplete="tel"></div>
+        <div class="campo"><label>Aniversário <small>(ganhe um mimo)</small></label><input id="cNiver" type="date" value="${esc(d.aniversario || '')}"></div>
+        <div class="campo"><label>Seu aro <small>(opcional)</small></label><input id="cAro" value="${esc(d.aro || '')}" maxlength="6" placeholder="ex.: 16"></div>
+        <div class="campo"><label>CEP</label><input id="cCep" inputmode="numeric" value="${esc(d.cep || '')}" maxlength="9" placeholder="78550-000"></div>
+        <div class="campo"><label>Bairro</label><input id="cBairro" value="${esc(d.bairro || '')}" maxlength="60"></div>
+        <div class="campo"><label>Rua</label><input id="cEnd" value="${esc(d.endereco || '')}" maxlength="150" autocomplete="street-address"></div>
+        <div class="campo"><label>Número</label><input id="cNum" value="${esc(d.numero || '')}" maxlength="12"></div>
+        <div class="campo"><label>Complemento</label><input id="cComp" value="${esc(d.complemento || '')}" maxlength="60" placeholder="apto, bloco…"></div>
+        <div class="campo"><label>CPF <small>(opcional — para nota fiscal)</small></label><input id="cCpf" inputmode="numeric" value="${esc(d.cpf || '')}" maxlength="14"></div></div>
+        <label class="check" style="margin-top:12px"><input type="checkbox" id="cMkt" ${d.marketing ? 'checked' : ''}> Quero receber novidades e ofertas pelo WhatsApp</label>
+        ${novo ? `<label class="check"><input type="checkbox" id="cLgpd"> Li e aceito a <a href="#" onclick="UI.privacidade();return false">política de privacidade</a> *</label>` : ''}`;
+      const ler = () => ({ nome: $('#cNome').value.trim(), whatsapp: $('#cFone').value.trim(), aniversario: $('#cNiver').value, aro: $('#cAro').value.trim(), cep: $('#cCep').value, bairro: $('#cBairro').value.trim(), endereco: $('#cEnd').value.trim(), numero: $('#cNum').value.trim(), complemento: $('#cComp').value.trim(), cpf: $('#cCpf').value, marketing: $('#cMkt').checked, consentimento: $('#cLgpd') ? $('#cLgpd').checked : true });
+      const validar = (d) => { if (d.nome.length < 3) return 'Informe seu nome completo.'; if (LX.soDigitos(d.whatsapp).length < 10) return 'Informe um WhatsApp com DDD.'; if (d.cpf && LX.soDigitos(d.cpf).length !== 11) return 'CPF com 11 números (ou deixe em branco).'; if (!d.consentimento) return 'É preciso aceitar a política de privacidade.'; return ''; };
+      const fim = () => { const f = UI._depoisConta; UI._depoisConta = null; if (f) f(); else UI.conta('pedidos'); };
+      const abas = (on) => Nuvem.conta.logada() && Nuvem.conta.perfil && Nuvem.conta.perfil.cadastro ? `<div class="abas-c"><button class="${on === 'pedidos' ? 'on' : ''}" onclick="UI.conta('pedidos')">Meus pedidos</button><button class="${on === 'dados' ? 'on' : ''}" onclick="UI.conta('dados')">Meus dados</button><button class="${on === 'senha' ? 'on' : ''}" onclick="UI.conta('senha')">Senha</button></div>` : '';
+      let h = '<div class="ck conta">';
+      if (modo === 'entrar' || modo === 'criar') {
+        h += `<h3>${modo === 'entrar' ? 'Entrar' : 'Criar minha conta'}</h3>${motivo ? `<p class="sub">${esc(motivo)}</p>` : '<p class="sub">Acompanhe pedidos, certificados e compre mais rápido.</p>'}
+          <div class="abas-c"><button class="${modo === 'entrar' ? 'on' : ''}" id="cTabE">Já tenho conta</button><button class="${modo === 'criar' ? 'on' : ''}" id="cTabC">Criar conta</button></div>
+          <div class="grid2"><div class="campo"><label>E-mail *</label><input id="cEmail" type="email" autocomplete="email"></div><div class="campo"><label>Senha *${modo === 'criar' ? ' <small>(8+ com letras e números)</small>' : ''}</label><input id="cSenha" type="password" autocomplete="${modo === 'entrar' ? 'current-password' : 'new-password'}"></div></div>
+          ${modo === 'criar' ? campos({}, true) : '<button class="lk" id="cEsq" style="margin-top:8px">Esqueci minha senha</button>'}
+          <div class="erro" id="cErro"></div><div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="btn btn-escuro" id="cOk">${modo === 'entrar' ? 'Entrar' : 'Criar conta'}</button></div>`;
+      } else if (modo === 'completar') {
+        h += `<h3>Complete seu cadastro</h3><p class="sub">${esc(motivo || 'Só mais alguns dados para finalizar.')} <span style="color:var(--suave)">(${esc(Nuvem.conta.email())})</span></p>${campos(pf, true)}
+          <div class="erro" id="cErro"></div><div style="display:flex;justify-content:space-between;margin-top:10px"><button class="btn btn-linha" id="cSair">Sair</button><button class="btn btn-escuro" id="cOk">Salvar e continuar</button></div>`;
+      } else if (modo === 'dados') {
+        h += `<h3>Olá, ${esc((pf.nome || '').split(' ')[0])} ✨</h3><p class="sub">${esc(pf.email || '')}</p>${abas('dados')}${campos(pf, false)}
+          <div class="erro" id="cErro"></div><div style="display:flex;justify-content:space-between;margin-top:10px;flex-wrap:wrap;gap:8px"><button class="lk" id="cExc" style="color:#b3261e">Excluir minha conta</button><span style="display:flex;gap:8px"><button class="btn btn-linha" id="cSair">Sair</button><button class="btn btn-escuro" id="cOk">Salvar</button></span></div>`;
+      } else if (modo === 'senha') {
+        h += `<h3>Alterar senha</h3><p class="sub">${esc(pf.email || '')}</p>${abas('senha')}<div class="grid2"><div class="campo"><label>Senha atual</label><input id="cAtual" type="password" autocomplete="current-password"></div><div class="campo"><label>Nova senha <small>(8+ com letras e números)</small></label><input id="cNova" type="password" autocomplete="new-password"></div></div>
+          <div class="erro" id="cErro"></div><div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="btn btn-escuro" id="cOk">Alterar senha</button></div>`;
+      } else {
+        const ps = (Nuvem.conta.perfil && Nuvem.conta.perfil.pedidos) || []; const av = (Nuvem.conta.perfil && Nuvem.conta.perfil.avisos) || [];
+        h += `<h3>Olá, ${esc((pf.nome || '').split(' ')[0])} ✨</h3><p class="sub">Seus pedidos e certificados ficam aqui.</p>${abas('pedidos')}
+          ${ps.length ? ps.map((p) => `<div class="ped-c"><div class="linha-t"><b style="font-weight:500">Pedido #${p.numero}</b><span>${brl(p.total)}</span></div><div class="linha-t"><span>${LX.dataBR(p.criadoEm)} · ${esc(LX.STATUS_PAG[p.pagamento.status] || '')}</span><span class="st-c">${esc(LX.STATUS_PEDIDO[p.status] || p.status)}</span></div><small>${p.itens.map((i) => esc(i.qtd + '× ' + i.nome)).join(' · ')}</small>
+            ${(p.certificados || []).length ? `<div style="margin-top:8px">${p.certificados.map((c) => `<button class="btn btn-linha btn-sm" style="margin:0 6px 6px 0" onclick="UI.verCertificado('${esc(c)}')">📜 ${esc(c)}</button>`).join('')}</div>` : ''}</div>`).join('') : '<p class="nota">Você ainda não tem pedidos. Que tal escolher sua primeira peça? 💎</p>'}
+          ${av.length ? `<p style="margin:16px 0 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--suave)">Avise-me quando chegar</p>${av.map((a) => `<div class="linha-t"><span>${esc(a.produto)}</span><span>aguardando</span></div>`).join('')}` : ''}
+          <div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn btn-linha" id="cSair">Sair da conta</button></div>`;
+      }
+      h += '</div>';
+      const c = modal(h, 'm'); const erro = (t) => { const e = $('#cErro'); if (e) e.textContent = t; };
+      const ocupado = (b, t) => { if (b) { b.disabled = !!t; if (t) { b.dataset.t = b.textContent; b.textContent = t; } else if (b.dataset.t) b.textContent = b.dataset.t; } };
+      if ($('#cTabE')) $('#cTabE').onclick = () => UI.conta('entrar', null, motivo);
+      if ($('#cTabC')) $('#cTabC').onclick = () => UI.conta('criar', null, motivo);
+      if ($('#cSair')) $('#cSair').onclick = async () => { await Nuvem.conta.sair(); UI.fecharTudo(); toast('Você saiu da sua conta'); };
+      if ($('#cEsq')) $('#cEsq').onclick = async () => { const em = $('#cEmail').value.trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return erro('Digite seu e-mail acima para receber o link.'); try { await Nuvem.conta.recuperar(em); erro(''); toast('📩 Se o e-mail tiver conta, enviamos um link para criar nova senha.'); } catch (e) { erro(e.message); } };
+      if ($('#cExc')) $('#cExc').onclick = async () => { if (!confirm('Excluir sua conta e seus dados? Pedidos já feitos ficam anônimos para a contabilidade da loja. Isso não pode ser desfeito.')) return; try { await Nuvem.conta.excluir(); UI.fecharTudo(); toast('Sua conta foi excluída.'); } catch (e) { erro(e.message); } };
+      if (modo === 'pedidos' && !fresco) Nuvem.conta.recarregar().then(() => { const on = $('.conta .abas-c button.on'); if (on && on.textContent === 'Meus pedidos') UI.conta('pedidos', null, null, true); }).catch(() => {});
+      const ok = $('#cOk'); if (!ok) return c;
+      ok.onclick = async () => {
+        erro('');
+        try {
+          if (modo === 'entrar') { const em = $('#cEmail').value; const se = $('#cSenha').value; if (!em || !se) return erro('Informe e-mail e senha.'); ocupado(ok, 'Entrando…'); const r = await Nuvem.conta.entrar(em, se); if (!r.cadastro) return UI.conta('completar', null, motivo); toast('Bem-vinda de volta ✨'); return fim(); }
+          if (modo === 'criar') { const em = $('#cEmail').value.trim(); const se = $('#cSenha').value; const d = ler(); const v = validar(d); if (v) return erro(v); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return erro('Informe um e-mail válido.'); ocupado(ok, 'Criando…'); await Nuvem.conta.criar(em, se, d); ls.set('luxvora_nome', d.nome.split(' ')[0]); toast('Conta criada! ✨'); return fim(); }
+          if (modo === 'completar') { const d = ler(); const v = validar(d); if (v) return erro(v); ocupado(ok, 'Salvando…'); await Nuvem.conta.completar(d); return fim(); }
+          if (modo === 'dados') { const d = ler(); const v = validar(d); if (v) return erro(v); ocupado(ok, 'Salvando…'); await Nuvem.conta.atualizar(d); toast('Dados atualizados'); ocupado(ok, ''); return; }
+          if (modo === 'senha') { const n = $('#cNova').value; if (n.length < 8 || !/[a-z]/i.test(n) || !/\d/.test(n)) return erro('Nova senha: 8+ caracteres com letras e números.'); ocupado(ok, 'Alterando…'); await Nuvem.conta.trocarSenha($('#cAtual').value, n); toast('Senha alterada'); return UI.conta('pedidos'); }
+        } catch (e) { erro(e.message); ocupado(ok, ''); }
+      };
+      c.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') ok.click(); });
+      return c;
     },
     acompanhar(numero) {
       const salvo = ls.get('luxvora_cliente', {});
@@ -665,6 +744,7 @@
   });
   // atualização imediata quando o pagamento é simulado nesta mesma aba
   if (!NV()) { const pagarOrig = LX.pagarPedido; LX.pagarPedido = function (id, ...r) { const out = pagarOrig(id, ...r); if (ck && ck.pedidoId === id && $('#stPix')) setTimeout(() => sucesso(id), 400); return out; }; }
+  if (NV()) Nuvem.conta.aoMudar((p) => { const b = $('#bConta'); if (b) b.classList.toggle('logada', !!(p && p.cadastro)); });
   if (NV()) { brilhos(); renderTudo(); Nuvem.iniciarVitrine().then(() => { renderTudo(); observar(); rotas(); }).catch((e) => { console.error(e); toast('Não foi possível carregar a coleção. Atualize a página.'); }); }
   else { renderTudo(); brilhos(); observar(); rotas(); }
 })();

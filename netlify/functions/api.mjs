@@ -5,7 +5,8 @@
    o navegador nunca decide valores.
    =================================================================== */
 import { getStore } from '@netlify/blobs';
-import { LX, env, fb, falha, json, foto, gravarDiff, dadosDe, lista, equipe, iguais, mp, mpAtivo, aprovarPagamento, cancelarNoServidor, DOMINIO_EMAIL } from '../lib/servidor.mjs';
+import { fazerBackup } from '../lib/backup.mjs';
+import { LX, env, fb, falha, json, foto, gravarDiff, dadosDe, lista, equipe, iguais, mp, mpAtivo, aprovarPagamento, cancelarNoServidor, DOMINIO_EMAIL, tokenConta, clienteDaConta, COLS } from '../lib/servidor.mjs';
 
 /* ---------- validação ---------- */
 const txt = (v, min, max, nome) => { const s = String(v == null ? '' : v).trim(); if (s.length < min || s.length > max) throw falha(`${nome} inválido.`); return s; };
@@ -42,6 +43,26 @@ const resumoPedido = (p) => ({ id: p.id, numero: p.numero, total: p.total, subto
 const MSG_RECUSA = { cc_rejected_insufficient_amount: 'Saldo/limite insuficiente no cartão.', cc_rejected_bad_filled_security_code: 'Código de segurança (CVV) incorreto.', cc_rejected_bad_filled_date: 'Data de validade incorreta.', cc_rejected_bad_filled_other: 'Confira os dados do cartão.', cc_rejected_call_for_authorize: 'O banco pediu autorização: ligue para o seu banco e tente de novo.', cc_rejected_card_disabled: 'Cartão desativado — fale com o seu banco.', cc_rejected_duplicated_payment: 'Pagamento duplicado — você já pagou este valor.', cc_rejected_high_risk: 'Pagamento recusado pela análise de segurança. Tente o Pix.', cc_rejected_max_attempts: 'Limite de tentativas atingido. Tente outro cartão ou o Pix.' };
 
 
+
+
+/* dados que a cliente informa no cadastro do site */
+function dadosConta(b, novo) {
+  const d = { nome: txt(b.nome, 3, 80, 'Nome'), whatsapp: opc(b.whatsapp, 20), aniversario: /^\d{4}-\d{2}-\d{2}$/.test(b.aniversario || '') ? b.aniversario : '', cep: LX.soDigitos(b.cep).slice(0, 8), endereco: opc(b.endereco, 150), numero: opc(b.numero, 12), bairro: opc(b.bairro, 60), complemento: opc(b.complemento, 60), referencia: opc(b.referencia, 120), aro: opc(b.aro, 6), cpf: LX.soDigitos(b.cpf).slice(0, 11), marketing: !!b.marketing };
+  d.fone = fone(d.whatsapp);
+  if (d.cpf && d.cpf.length !== 11) throw falha('CPF inválido (11 números) — ou deixe em branco.');
+  if (novo && !b.consentimento) throw falha('É preciso aceitar a política de privacidade.');
+  if (novo) d.consentimento = true;
+  return d;
+}
+async function perfilConta(fs, c) {
+  const ps = lista(await fs.collection('pedidos').where('clienteId', '==', c.id).get()).sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm))).slice(0, 30);
+  const certs = ps.length ? lista(await fs.collection('certificados').where('pedidoId', 'in', ps.slice(0, 10).map((p) => p.id)).get()) : [];
+  const av = lista(await fs.collection('avisos').where('clienteId', '==', c.id).get()).filter((a) => a.status === 'aguardando');
+  const pub = ['nome', 'whatsapp', 'email', 'aniversario', 'cep', 'endereco', 'numero', 'bairro', 'complemento', 'referencia', 'aro', 'cpf', 'marketing'];
+  const perfil = {}; pub.forEach((k) => { perfil[k] = c[k] || (k === 'marketing' ? false : ''); });
+  return { cadastro: true, perfil, pedidos: ps.map((p) => Object.assign(resumoPedido(p), { criadoEm: p.criadoEm, certificados: certs.filter((x) => x.pedidoId === p.id).map((x) => x.codigo) })), avisos: av.map((a) => ({ produtoId: a.produtoId, produto: a.produto })) };
+}
+
 /* conta principal: só ela cria/edita usuários e redefine senhas */
 async function exigirPrincipal(req) {
   const eu = await equipe(req); const { fs } = fb();
@@ -74,11 +95,12 @@ const ACOES = {
 
   async checkout(b, req) {
     const { fs } = fb();
-    const cli = { nome: txt(b.cliente && b.cliente.nome, 3, 80, 'Nome'), whatsapp: opc(b.cliente.whatsapp, 20), email: email(b.cliente.email, !simulado()), aniversario: /^\d{4}-\d{2}-\d{2}$/.test(b.cliente.aniversario || '') ? b.cliente.aniversario : '', consentimento: true };
-    const foneCli = fone(cli.whatsapp); if (!b.cliente.consentimento) throw falha('É preciso autorizar o uso dos dados.');
+    const { cliente: conta } = await clienteDaConta(req); // compra só com cadastro
+    const cli = { nome: conta.nome, whatsapp: conta.whatsapp, email: conta.email, aniversario: conta.aniversario || '', consentimento: true };
+    const foneCli = conta.fone || fone(conta.whatsapp);
     const itens = itensValidos(b.itens).map((i) => ({ produtoId: i.produtoId, qtd: i.qtd, tamanho: i.tamanho }));
     const tipo = b.entrega && b.entrega.tipo === 'visita' ? 'visita' : 'retirada';
-    const entrega = { tipo, endereco: tipo === 'visita' ? txt(b.entrega.endereco, 5, 150, 'Endereço') : '', bairro: opc(b.entrega.bairro, 60), data: b.entrega.data ? dataISO(b.entrega.data) : '', hora: b.entrega.hora ? hora(b.entrega.hora) : '', obs: opc(b.entrega.obs, 300) };
+    const entrega = { tipo, endereco: tipo === 'visita' ? txt(b.entrega.endereco || conta.endereco, 5, 150, 'Endereço') : '', bairro: opc(b.entrega.bairro || conta.bairro, 60), data: b.entrega.data ? dataISO(b.entrega.data) : '', hora: b.entrega.hora ? hora(b.entrega.hora) : '', obs: opc(b.entrega.obs, 300) };
     const metodo = b.pagamento && b.pagamento.metodo === 'credito' ? 'credito' : 'pix';
     const cartao = b.cartao || null;
     if (metodo === 'credito' && !simulado() && !(cartao && cartao.token)) throw falha('Dados do cartão ausentes.');
@@ -96,7 +118,7 @@ const ACOES = {
       const antes = foto(LX.db); let p;
       try { p = LX.criarPedido({ origem: 'site', cliente: cli, itens, cupom, entrega, pagamento: { metodo, parcelas } }); } catch (e) { throw falha(e.message, 409); }
       if (b.totalEsperado != null && Math.abs(p.total - Number(b.totalEsperado)) > 0.01) throw falha('Os valores foram atualizados. Revise sua sacola e tente de novo.', 409);
-      p.pagamento.email = cli.email;
+      p.pagamento.email = cli.email; p.contaUid = conta.uid;
       gravarDiff(t, fs, antes, LX.db);
       return JSON.parse(JSON.stringify(p));
     });
@@ -183,6 +205,52 @@ const ACOES = {
     return { ok: true };
   },
 
+  /* ================= CONTA DA CLIENTE (vitrine) ================= */
+  async 'conta.registrar'(b, req) {
+    const dec = await tokenConta(req); const { fs, auth } = fb();
+    const mail = String(dec.email || '').toLowerCase();
+    if (!mail || mail.endsWith('@' + DOMINIO_EMAIL())) throw falha('Use um e-mail pessoal para criar a conta.', 403);
+    if ((await fs.doc('usuarios/' + dec.uid).get()).exists) throw falha('Este acesso é da equipe.', 403);
+    const d = dadosConta(b, true); d.email = mail; d.uid = dec.uid;
+    let c = lista(await fs.collection('clientes').where('uid', '==', dec.uid).limit(1).get())[0];
+    if (!c) { const porFone = lista(await fs.collection('clientes').where('fone', '==', d.fone).limit(1).get())[0]; if (porFone) { if (porFone.uid && porFone.uid !== dec.uid) throw falha('Este WhatsApp já tem uma conta. Entre com o e-mail cadastrado ou fale com a loja.', 409); c = porFone; } }
+    const agora = LX.agoraISO();
+    if (c) await fs.doc('clientes/' + c.id).set(Object.assign(d, { atualizadoEm: agora, contaSite: true }), { merge: true });
+    else { c = { id: LX.uid('cl_'), criadoEm: agora, origem: 'Cadastro no site' }; await fs.doc('clientes/' + c.id).set(Object.assign(c, d, { contaSite: true })); }
+    await auth.updateUser(dec.uid, { displayName: d.nome }).catch(() => {});
+    return perfilConta(fs, Object.assign({}, c, d));
+  },
+  async 'conta.perfil'(b, req) {
+    const { cliente } = await clienteDaConta(req, false); if (!cliente) return { cadastro: false };
+    const { fs } = fb(); return perfilConta(fs, cliente);
+  },
+  async 'conta.atualizar'(b, req) {
+    const { cliente } = await clienteDaConta(req); const { fs } = fb();
+    const d = dadosConta(b, false); delete d.consentimento;
+    if (d.fone !== cliente.fone) { const outro = lista(await fs.collection('clientes').where('fone', '==', d.fone).limit(1).get())[0]; if (outro && outro.id !== cliente.id) throw falha('Este WhatsApp já está em outro cadastro.', 409); }
+    await fs.doc('clientes/' + cliente.id).set(Object.assign(d, { atualizadoEm: LX.agoraISO() }), { merge: true });
+    return perfilConta(fs, Object.assign({}, cliente, d));
+  },
+  async 'conta.excluir'(b, req) {
+    const { dec, cliente } = await clienteDaConta(req, false); const { fs, auth } = fb();
+    if (cliente) {
+      const temPedidos = !(await fs.collection('pedidos').where('clienteId', '==', cliente.id).limit(1).get()).empty;
+      if (temPedidos) await fs.doc('clientes/' + cliente.id).set({ nome: 'Cliente removida (LGPD)', whatsapp: '', fone: '', email: '', endereco: '', bairro: '', cep: '', numero: '', complemento: '', referencia: '', aniversario: '', cpf: '', uid: '', contaSite: false, excluidaEm: LX.agoraISO() }, { merge: true });
+      else await fs.doc('clientes/' + cliente.id).delete();
+      const av = lista(await fs.collection('avisos').where('clienteId', '==', cliente.id).get()); await Promise.all(av.map((a) => fs.doc('avisos/' + a.id).delete()));
+    }
+    await auth.deleteUser(dec.uid).catch(() => {});
+    return { ok: true };
+  },
+  async aviseme(b, req) {
+    const { cliente } = await clienteDaConta(req); const { fs } = fb();
+    const pid = idSeguro(b.produtoId, 'pr_'); const p = dadosDe(await fs.doc('catalogo/' + pid).get()); if (!p) throw falha('Peça não encontrada.', 404);
+    const ja = lista(await fs.collection('avisos').where('clienteId', '==', cliente.id).get()).find((a) => a.produtoId === pid && a.status === 'aguardando');
+    if (ja) return { ok: true, ja: true };
+    const a = { id: LX.uid('av_'), criadoEm: LX.agoraISO(), produtoId: pid, produto: p.nome, clienteId: cliente.id, nome: cliente.nome, whatsapp: cliente.whatsapp, status: 'aguardando' };
+    await fs.doc('avisos/' + a.id).set(a); return { ok: true };
+  },
+
   /* ================= INSTALAÇÃO (uma única vez) ================= */
   async instalado() {
     const { fs } = fb();
@@ -246,7 +314,7 @@ const ACOES = {
     if (!(await fs.collection('usuarios').where('usuario', '==', usuario).limit(1).get()).empty) throw falha('Este usuário já existe.', 409);
     const novo = await auth.createUser({ email: `${usuario}@${DOMINIO_EMAIL()}`, password: senha, displayName: nome }).catch((e) => { throw falha(e.code === 'auth/email-already-exists' ? 'Este usuário já existe.' : 'Não foi possível criar o acesso.', 409); });
     const mods = papel === 'dona' ? LX.TODOS_MODULOS.slice() : (Array.isArray(b.mods) ? b.mods.filter((m) => LX.TODOS_MODULOS.includes(m)) : LX.PAPEIS[papel].mods);
-    await fs.doc('usuarios/' + novo.uid).set({ id: novo.uid, criadoEm: LX.agoraISO(), nome, usuario, papel, mods, verTudo: papel === 'dona' || !!b.verTudo, comissao: Math.max(0, Math.min(50, Number(b.comissao) || 0)), whatsapp: opc(b.whatsapp, 20), ativo: true, trocarSenha: true });
+    await fs.doc('usuarios/' + novo.uid).set({ id: novo.uid, criadoEm: LX.agoraISO(), nome, usuario, papel, mods, verTudo: papel === 'dona' || !!b.verTudo, comissao: Math.max(0, Math.min(50, Number(b.comissao) || 0)), meta: Math.max(0, Math.min(10000000, Number(b.meta) || 0)), whatsapp: opc(b.whatsapp, 20), ativo: true, trocarSenha: true });
     await auditar(fs, eu.nome, 'Usuário criado', nome + ' (' + papel + ')');
     return { ok: true, uid: novo.uid, usuario };
   },
@@ -260,7 +328,7 @@ const ACOES = {
     const ativo = proprio ? true : b.ativo !== false;
     if ((papel === 'dona' || alvo.papel === 'dona') && eu.papel !== 'dona') throw falha('Só a administradora altera administradoras.', 403);
     if (alvo.papel === 'dona' && (papel !== 'dona' || !ativo)) { const donas = lista(await fs.collection('usuarios').where('papel', '==', 'dona').where('ativo', '==', true).get()); if (donas.length <= 1) throw falha('É preciso manter ao menos uma administradora ativa.'); }
-    const upd = { nome: txt(b.nome, 3, 80, 'Nome'), papel, ativo, mods: papel === 'dona' ? LX.TODOS_MODULOS.slice() : (Array.isArray(b.mods) ? b.mods.filter((m) => LX.TODOS_MODULOS.includes(m)) : alvo.mods), verTudo: papel === 'dona' || !!b.verTudo, comissao: Math.max(0, Math.min(50, Number(b.comissao) || 0)), whatsapp: opc(b.whatsapp, 20), atualizadoEm: LX.agoraISO() };
+    const upd = { nome: txt(b.nome, 3, 80, 'Nome'), papel, ativo, mods: papel === 'dona' ? LX.TODOS_MODULOS.slice() : (Array.isArray(b.mods) ? b.mods.filter((m) => LX.TODOS_MODULOS.includes(m)) : alvo.mods), verTudo: papel === 'dona' || !!b.verTudo, comissao: Math.max(0, Math.min(50, Number(b.comissao) || 0)), meta: Math.max(0, Math.min(10000000, Number(b.meta) || 0)), whatsapp: opc(b.whatsapp, 20), atualizadoEm: LX.agoraISO() };
     await fs.doc('usuarios/' + uid).set(upd, { merge: true });
     await auth.updateUser(uid, { displayName: upd.nome, disabled: !ativo }); if (!ativo) await auth.revokeRefreshTokens(uid);
     await auditar(fs, eu.nome, 'Usuário editado', upd.nome + ' — ' + papel + (ativo ? '' : ' (desativado)'));
@@ -276,6 +344,56 @@ const ACOES = {
     await fs.doc('usuarios/' + uid).set({ trocarSenha: true }, { merge: true });
     await auditar(fs, eu.nome, 'Senha redefinida', alvo.nome);
     return { ok: true };
+  },
+
+  async 'usuarios.excluir'(b, req) {
+    const eu = await exigirPrincipal(req); const { fs, auth } = fb();
+    const uid = String(b.uid || ''); const alvo = dadosDe(await fs.doc('usuarios/' + uid).get()); if (!alvo) throw falha('Usuário não encontrado.', 404);
+    if (uid === eu.id || alvo.principal) throw falha('A conta principal não pode ser excluída.', 403);
+    if (alvo.ativo !== false) throw falha('Desative o usuário antes de excluir.');
+    await auth.deleteUser(uid).catch((e) => { if (e.code !== 'auth/user-not-found') throw e; });
+    await fs.doc('usuarios/' + uid).delete();
+    await auditar(fs, eu.nome, 'Usuário excluído', alvo.nome + ' (@' + alvo.usuario + ')');
+    return { ok: true };
+  },
+  async 'usuarios.sessoes'(b, req) {
+    const eu = await exigirPrincipal(req); const { fs, auth } = fb();
+    const uid = String(b.uid || ''); const alvo = dadosDe(await fs.doc('usuarios/' + uid).get()); if (!alvo) throw falha('Usuário não encontrado.', 404);
+    await auth.revokeRefreshTokens(uid); await fs.doc('usuarios/' + uid).set({ aparelhos: [] }, { merge: true });
+    await auditar(fs, eu.nome, 'Sessões encerradas', alvo.nome); return { ok: true };
+  },
+  async 'clientes.excluir'(b, req) {
+    const eu = await equipe(req, 'clientes'); if (eu.papel !== 'dona') throw falha('Só a administradora exclui clientes.', 403);
+    const { fs, auth } = fb(); const id = idSeguro(b.id, 'cl_'); const c = dadosDe(await fs.doc('clientes/' + id).get()); if (!c) throw falha('Cliente não encontrada.', 404);
+    if (c.uid) await auth.deleteUser(c.uid).catch(() => {});
+    const av = lista(await fs.collection('avisos').where('clienteId', '==', id).get()); await Promise.all(av.map((a) => fs.doc('avisos/' + a.id).delete()));
+    await fs.doc('clientes/' + id).delete();
+    await auditar(fs, eu.nome, 'Cliente excluída', c.nome); return { ok: true };
+  },
+  /* registra o aparelho a cada login e avisa as administradoras quando é um aparelho novo */
+  async acesso(b, req) {
+    const eu = await equipe(req); const { fs } = fb();
+    const id = opc(b.aparelho, 40).replace(/[^a-z0-9_-]/gi, ''); if (id.length < 12) return { ok: true };
+    const desc = opc(b.desc, 80); const ap = Array.isArray(eu.aparelhos) ? eu.aparelhos.slice(0, 15) : []; const agora = LX.agoraISO();
+    const ja = ap.find((a) => a.id === id); let novo = false;
+    if (ja) ja.ultimo = agora; else { novo = ap.length > 0; ap.unshift({ id, desc, primeiro: agora, ultimo: agora }); }
+    await fs.doc('usuarios/' + eu.id).set({ aparelhos: ap.slice(0, 15), ultimoAcesso: agora }, { merge: true });
+    if (novo) {
+      const al = { id: LX.uid('al_'), ts: agora, tipo: 'aparelho', usuario: eu.nome, usuarioId: eu.id, desc, lido: false };
+      await fs.doc('alertas/' + al.id).set(al); await auditar(fs, eu.nome, 'Acesso de aparelho novo', desc);
+    }
+    return { ok: true, novo };
+  },
+  /* backups (feitos toda semana automaticamente e sob demanda) */
+  async 'backup.agora'(b, req) { const eu = await exigirPrincipal(req); const r = await fazerBackup('manual'); const { fs } = fb(); await auditar(fs, eu.nome, 'Backup feito', r.chave); return r; },
+  async 'backup.listar'(b, req) {
+    await exigirPrincipal(req); const st = getStore({ name: 'backups', consistency: 'strong' });
+    const { blobs } = await st.list(); return { backups: blobs.map((x) => x.key).sort().reverse() };
+  },
+  async 'backup.baixar'(b, req) {
+    const eu = await exigirPrincipal(req); const chave = String(b.chave || ''); if (!/^backup-[0-9TZ:.-]+(-manual|-auto)?\.json$/.test(chave)) throw falha('Backup inválido.');
+    const st = getStore({ name: 'backups', consistency: 'strong' }); const txt = await st.get(chave); if (!txt) throw falha('Backup não encontrado.', 404);
+    const { fs } = fb(); await auditar(fs, eu.nome, 'Backup baixado', chave); return { chave, conteudo: txt };
   },
 
   async perfil(b, req) {

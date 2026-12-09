@@ -20,7 +20,7 @@
   const limpo = (x) => JSON.parse(JSON.stringify(x));
   N.email = (u) => LX.norm(u).replace(/[^a-z0-9._-]/g, '') + '@' + (C.dominioEmail || 'equipe.ydsemijoias.app');
   N.api = async function (acao, dados) {
-    const h = { 'Content-Type': 'application/json' }; const u = auth.currentUser;
+    const h = { 'Content-Type': 'application/json' }; const u = (N.contaAuth || auth).currentUser;
     if (u) h.Authorization = 'Bearer ' + (await u.getIdToken());
     let r; try { r = await fetch('/api', { method: 'POST', headers: h, body: JSON.stringify(Object.assign({ acao }, dados || {})) }); } catch (e) { throw new Error('Sem conexão com o servidor. Verifique a internet.'); }
     let j = {}; try { j = await r.json(); } catch (e) { /* */ }
@@ -35,6 +35,7 @@
     LX.proximosDiasComHorario = (n) => Object.keys(N.horarios).filter((k) => N.horarios[k].length).sort().slice(0, n);
   };
   N.iniciarVitrine = async function () {
+    N.conta.iniciar();
     const [cfg, cat] = await Promise.all([fs.doc('publico/config').get(), fs.collection('catalogo').where('ativo', '==', true).get()]);
     LX.substituirDb({ config: cfg.exists ? cfg.data() : {}, produtos: cat.docs.map((d) => d.data()) }, true);
     const enviadas = {};
@@ -47,9 +48,9 @@
   N.certificado = async (cod) => { const d = await fs.doc('certificados/' + String(cod).trim().toUpperCase()).get(); return d.exists ? d.data() : null; };
 
   /* ================= GESTÃO ================= */
-  const COLS = ['usuarios', 'produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'lancamentos', 'movimentos', 'cupons', 'certificados', 'posts', 'conversas', 'auditoria', 'leads'];
+  const COLS = ['usuarios', 'produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'lancamentos', 'movimentos', 'cupons', 'certificados', 'posts', 'conversas', 'auditoria', 'leads', 'compras', 'avisos', 'alertas'];
   const LIMITE = { auditoria: ['ts', 600], movimentos: ['ts', 1500], conversas: ['criadoEm', 300] };
-  const APAGAVEIS = ['produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'cupons', 'lancamentos', 'posts', 'certificados', 'leads'];
+  const APAGAVEIS = ['produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'cupons', 'lancamentos', 'posts', 'certificados', 'leads', 'compras', 'avisos', 'alertas'];
   const DOCS = { config: 'sistema/config', seq: 'sistema/seq', acoesFeitas: 'sistema/acoes' };
   const idDe = (c, x) => (c === 'certificados' ? (x.id || x.codigo) : x.id);
   let dados = {}; let servidor = {}; let ultimo = {}; let cancelar = []; let fila = Promise.resolve(); let tNotif;
@@ -97,7 +98,7 @@
   async function gravar(db) {
     const ops = [];
     COLS.forEach((c) => {
-      if (c === 'usuarios' || c === 'conversas') return;
+      if (c === 'usuarios' || c === 'conversas') return; // estas só mudam pelo servidor (ou por N.apagar)
       const ult = ultimo[c] || (ultimo[c] = new Map()); const vistos = new Set();
       (db[c] || []).forEach((x) => {
         const id = idDe(c, x); if (!id) return; vistos.add(String(id)); const js = estavel(x);
@@ -133,4 +134,32 @@
   function notificarForcado() { const db = LX.db; Object.keys(dados).forEach((c) => { db[c] = dados[c]; }); LX.substituirDb(db); }
   N.esperarPedido = async (id, ms = 8000) => { const ate = Date.now() + ms; while (Date.now() < ate) { if (LX.achar('pedidos', id)) return true; await new Promise((r) => setTimeout(r, 250)); } return false; };
   N.enviarFoto = async (dataUrl) => (await N.api('foto', { dataUrl })).url;
+  N.apagar = async (col, id) => { await fs.collection(col).doc(String(id)).delete(); const db = LX.db; if (Array.isArray(db[col])) { db[col] = db[col].filter((x) => x.id !== id); LX.substituirDb(db); } };
+
+  /* ================= CONTA DA CLIENTE (só na vitrine) ================= */
+  const MSG_AUTH = { 'auth/email-already-in-use': 'Este e-mail já tem conta. Use "Entrar".', 'auth/invalid-email': 'E-mail inválido.', 'auth/weak-password': 'Senha fraca: use pelo menos 8 caracteres, com letras e números.', 'auth/wrong-password': 'E-mail ou senha incorretos.', 'auth/user-not-found': 'E-mail ou senha incorretos.', 'auth/invalid-credential': 'E-mail ou senha incorretos.', 'auth/invalid-login-credentials': 'E-mail ou senha incorretos.', 'auth/too-many-requests': 'Muitas tentativas. Aguarde alguns minutos.', 'auth/network-request-failed': 'Sem internet. Tente de novo.' };
+  const erroAuth = (e) => new Error(MSG_AUTH[e && e.code] || (e && e.message) || 'Não foi possível continuar.');
+  N.conta = {
+    perfil: null, ouvintes: [],
+    iniciar() {
+      if (N.contaAuth) return; const app = firebase.initializeApp(C.firebase, 'conta'); N.contaAuth = app.auth();
+      N.contaAuth.onAuthStateChanged(async (u) => { N.conta.perfil = null; if (u) { try { const r = await N.api('conta.perfil'); N.conta.perfil = r.cadastro ? r : { cadastro: false }; } catch (e) { N.conta.perfil = { cadastro: false, erro: e.message }; } } N.conta.ouvintes.forEach((f) => f(N.conta.perfil)); });
+    },
+    aoMudar(f) { N.conta.ouvintes.push(f); },
+    logada: () => !!(N.contaAuth && N.contaAuth.currentUser),
+    email: () => (N.contaAuth && N.contaAuth.currentUser && N.contaAuth.currentUser.email) || '',
+    async entrar(email, senha) { try { await N.contaAuth.signInWithEmailAndPassword(String(email).trim(), senha); } catch (e) { throw erroAuth(e); } const r = await N.api('conta.perfil'); N.conta.perfil = r; return r; },
+    async criar(email, senha, dados) {
+      if (!senha || senha.length < 8 || !/[a-z]/i.test(senha) || !/\d/.test(senha)) throw new Error('Senha: mínimo 8 caracteres, com letras e números.');
+      try { await N.contaAuth.createUserWithEmailAndPassword(String(email).trim(), senha); } catch (e) { if (e.code !== 'auth/email-already-in-use') throw erroAuth(e); try { await N.contaAuth.signInWithEmailAndPassword(String(email).trim(), senha); } catch (x) { throw erroAuth(e); } }
+      const r = await N.api('conta.registrar', dados); N.conta.perfil = r; N.conta.ouvintes.forEach((f) => f(r)); return r;
+    },
+    async completar(dados) { const r = await N.api('conta.registrar', dados); N.conta.perfil = r; N.conta.ouvintes.forEach((f) => f(r)); return r; },
+    async atualizar(dados) { const r = await N.api('conta.atualizar', dados); N.conta.perfil = r; return r; },
+    async recarregar() { const r = await N.api('conta.perfil'); N.conta.perfil = r; return r; },
+    async recuperar(email) { try { await N.contaAuth.sendPasswordResetEmail(String(email).trim()); } catch (e) { if (e.code !== 'auth/user-not-found') throw erroAuth(e); } },
+    async trocarSenha(atual, nova) { const u = N.contaAuth.currentUser; try { await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, atual)); await u.updatePassword(nova); } catch (e) { throw erroAuth(e); } },
+    async sair() { await N.contaAuth.signOut(); N.conta.perfil = null; },
+    async excluir() { await N.api('conta.excluir'); await N.contaAuth.signOut().catch(() => {}); N.conta.perfil = null; }
+  };
 })();

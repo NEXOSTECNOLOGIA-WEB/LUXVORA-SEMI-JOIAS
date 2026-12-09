@@ -34,7 +34,7 @@ export function falha(msg, status = 400, interno = false) { const e = new Error(
 export const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 
 /* ---------- gravação por diferença ---------- */
-export const COLS = ['usuarios', 'produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'lancamentos', 'movimentos', 'cupons', 'certificados', 'posts', 'conversas', 'auditoria', 'leads'];
+export const COLS = ['usuarios', 'produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'lancamentos', 'movimentos', 'cupons', 'certificados', 'posts', 'conversas', 'auditoria', 'leads', 'compras', 'avisos', 'alertas'];
 export const idDe = (c, x) => (c === 'certificados' ? (x.id || x.codigo) : x.id);
 const limpo = (x) => JSON.parse(JSON.stringify(x));
 export function foto(d) {
@@ -129,4 +129,17 @@ export async function cancelarNoServidor(pedidoId, motivo, quem) {
     gravarDiff(t, fs, antes, LX.db); LX.setUsuario(null);
     return LX.achar('pedidos', pedidoId);
   });
+}
+
+/* ---------- conta da cliente (vitrine) ---------- */
+export async function tokenConta(req) {
+  const h = req.headers.get('authorization') || ''; const tok = h.startsWith('Bearer ') ? h.slice(7) : '';
+  if (!tok) throw falha('Entre na sua conta para continuar.', 401);
+  const { auth } = fb(); try { return await auth.verifyIdToken(tok, true); } catch (e) { throw falha('Sua sessão expirou. Entre novamente.', 401); }
+}
+export async function clienteDaConta(req, obrigatorio = true) {
+  const dec = await tokenConta(req); const { fs } = fb();
+  const c = lista(await fs.collection('clientes').where('uid', '==', dec.uid).limit(1).get())[0] || null;
+  if (!c && obrigatorio) throw falha('Complete seu cadastro para continuar.', 428);
+  return { dec, cliente: c };
 }

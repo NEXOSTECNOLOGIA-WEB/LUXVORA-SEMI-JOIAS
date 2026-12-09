@@ -18,11 +18,12 @@ service cloud.firestore {
     function financeiro() { return pode('financeiro') || pode('dre') || pode('comissoes'); }
     // quem não tem Produtos/Estoque só consegue mexer no saldo (venda/cancelamento), nunca em preço ou custo
     function soEstoque() { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estoque', 'atualizadoEm']); }
-    function editaPeca() { return pode('produtos') || pode('estoque') || (equipe() && soEstoque()); }
+    function editaPeca() { return pode('produtos') || pode('estoque') || pode('compras') || (equipe() && soEstoque()); }
+    function criaPeca() { return pode('produtos') || pode('compras'); }
 
     // ---------- públicos ----------
     match /publico/{doc} { allow read: if true; allow write: if pode('config'); }
-    match /catalogo/{id} { allow read: if true; allow create: if pode('produtos'); allow update: if editaPeca(); allow delete: if pode('produtos'); }
+    match /catalogo/{id} { allow read: if true; allow create: if criaPeca(); allow update: if editaPeca(); allow delete: if pode('produtos'); }
     match /certificados/{codigo} {
       allow get: if true;                     // conferir pelo código
       allow list: if equipe();
@@ -33,11 +34,11 @@ service cloud.firestore {
     // ---------- equipe ----------
     match /usuarios/{uid} { allow read: if equipe(); allow write: if false; }   // só o servidor
     match /sistema/config { allow read: if equipe(); allow write: if pode('config'); }
-    match /sistema/seq    { allow read: if equipe(); allow write: if dona(); }
+    match /sistema/seq    { allow read: if equipe(); allow write: if dona() || (pode('compras') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['compra'])); }
     match /sistema/acoes  { allow read, write: if equipe(); }
     match /sistema/{outro} { allow read: if equipe(); allow write: if dona(); }
 
-    match /produtos/{id}     { allow read: if equipe(); allow create: if pode('produtos'); allow update: if editaPeca(); allow delete: if pode('produtos'); }
+    match /produtos/{id}     { allow read: if equipe(); allow create: if criaPeca(); allow update: if editaPeca(); allow delete: if pode('produtos'); }
     match /fornecedores/{id} { allow read, create, update: if equipe(); allow delete: if pode('fornecedores'); }
     match /movimentos/{id}   { allow read, create: if equipe(); allow update, delete: if false; }
     match /clientes/{id}     { allow read, create, update: if equipe(); allow delete: if dona(); }
@@ -45,9 +46,12 @@ service cloud.firestore {
     match /agenda/{id}       { allow read, create, update, delete: if equipe(); }
     match /cupons/{id}       { allow read, create, update: if equipe(); allow delete: if pode('cupons'); }
     match /posts/{id}        { allow read, create, update: if equipe(); allow delete: if pode('social'); }
-    match /conversas/{id}    { allow read: if equipe(); allow write: if false; }
+    match /conversas/{id}    { allow read: if equipe(); allow delete: if dona(); allow create, update: if false; }
     match /leads/{id}        { allow read: if equipe(); allow create, update: if equipe(); allow delete: if dona(); }
     match /lancamentos/{id}  { allow read: if financeiro(); allow create: if equipe(); allow update, delete: if pode('financeiro'); }
+    match /compras/{id}      { allow read, create, update, delete: if pode('compras'); }
+    match /avisos/{id}       { allow read, update, delete: if equipe(); allow create: if false; }   // a cliente cria pelo servidor
+    match /alertas/{id}      { allow read, update, delete: if dona(); allow create: if false; }     // só o servidor gera
     match /auditoria/{id}    { allow read: if pode('auditoria'); allow create: if equipe(); allow update, delete: if false; }
 
     // qualquer outra coisa: bloqueado

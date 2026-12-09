@@ -8,6 +8,13 @@
   external_node_modules = ["firebase-admin"]
 
 # atalho bonito para a gestão
+# domínio próprio: gestao.luxvora.com.br abre direto o sistema de gestão
+[[redirects]]
+  from = "https://gestao.luxvora.com.br/"
+  to = "/gestao.html"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/gestao"
   to = "/gestao.html"
