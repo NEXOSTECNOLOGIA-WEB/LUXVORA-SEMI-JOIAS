@@ -1,0 +1,53 @@
+rules_version = '2';
+// ===================================================================
+// YD Semi Joias — regras de segurança do Firestore
+// • Público (sem login): só lê a vitrine (catálogo e config pública)
+//   e confere um certificado pelo código. Compras, agenda e conversas
+//   da vitrine passam pelo servidor (Netlify Functions), nunca direto.
+// • Equipe: precisa estar logada E ativa em /usuarios. Ninguém altera
+//   o próprio cadastro/permissão pelo navegador — só o servidor.
+// ===================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function logado() { return request.auth != null; }
+    function eu() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data; }
+    function equipe() { return logado() && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid)) && eu().ativo == true; }
+    function dona() { return equipe() && eu().papel == 'dona'; }
+    function pode(m) { return equipe() && (eu().papel == 'dona' || m in eu().mods); }
+    function financeiro() { return pode('financeiro') || pode('dre') || pode('comissoes'); }
+
+    // ---------- públicos ----------
+    match /publico/{doc} { allow read: if true; allow write: if pode('config'); }
+    match /catalogo/{id} { allow read: if true; allow create, update: if equipe(); allow delete: if pode('produtos'); }
+    match /certificados/{codigo} {
+      allow get: if true;                     // conferir pelo código
+      allow list: if equipe();
+      allow create, update: if equipe();
+      allow delete: if dona();
+    }
+
+    // ---------- equipe ----------
+    match /usuarios/{uid} { allow read: if equipe(); allow write: if false; }   // só o servidor
+    match /sistema/config { allow read: if equipe(); allow write: if pode('config'); }
+    match /sistema/seq    { allow read: if equipe(); allow write: if dona(); }
+    match /sistema/acoes  { allow read, write: if equipe(); }
+    match /sistema/{outro} { allow read: if equipe(); allow write: if dona(); }
+
+    match /produtos/{id}     { allow read, create, update: if equipe(); allow delete: if pode('produtos'); }
+    match /fornecedores/{id} { allow read, create, update: if equipe(); allow delete: if pode('fornecedores'); }
+    match /movimentos/{id}   { allow read, create: if equipe(); allow update, delete: if false; }
+    match /clientes/{id}     { allow read, create, update: if equipe(); allow delete: if dona(); }
+    match /pedidos/{id}      { allow read, create, update: if equipe(); allow delete: if dona(); }
+    match /agenda/{id}       { allow read, create, update, delete: if equipe(); }
+    match /cupons/{id}       { allow read, create, update: if equipe(); allow delete: if pode('cupons'); }
+    match /posts/{id}        { allow read, create, update: if equipe(); allow delete: if pode('social'); }
+    match /conversas/{id}    { allow read: if equipe(); allow write: if false; }
+    match /leads/{id}        { allow read: if equipe(); allow create, update: if equipe(); allow delete: if dona(); }
+    match /lancamentos/{id}  { allow read: if financeiro(); allow create: if equipe(); allow update, delete: if pode('financeiro'); }
+    match /auditoria/{id}    { allow read: if pode('auditoria'); allow create: if equipe(); allow update, delete: if false; }
+
+    // qualquer outra coisa: bloqueado
+    match /{path=**} { allow read, write: if false; }
+  }
+}
