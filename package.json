@@ -4,8 +4,12 @@
   "type": "module",
   "description": "Vitrine + sistema de gestão (YD Semi Joias) — Netlify + Firebase + Mercado Pago",
   "dependencies": {
+    "@google/genai": "^3.8.0",
     "@netlify/blobs": "^8.1.0",
-    "firebase-admin": "^12.7.0"
+    "firebase-admin": "^12.7.0",
+    "openai": "^7.71.0"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }

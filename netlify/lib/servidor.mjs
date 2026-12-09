@@ -34,7 +34,7 @@ export function falha(msg, status = 400, interno = false) { const e = new Error(
 export const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 
 /* ---------- gravação por diferença ---------- */
-export const COLS = ['usuarios', 'produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'lancamentos', 'movimentos', 'cupons', 'certificados', 'posts', 'conversas', 'auditoria', 'leads', 'compras', 'avisos', 'alertas'];
+export const COLS = ['usuarios', 'produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'lancamentos', 'movimentos', 'cupons', 'certificados', 'posts', 'conversas', 'auditoria', 'leads', 'compras', 'avisos', 'alertas', 'avaliacoes', 'fechamentos', 'depoimentos'];
 export const idDe = (c, x) => (c === 'certificados' ? (x.id || x.codigo) : x.id);
 const limpo = (x) => JSON.parse(JSON.stringify(x));
 export function foto(d) {
@@ -58,13 +58,16 @@ export const dadosDe = (snap) => (snap && snap.exists ? snap.data() : null);
 export const lista = (qs) => qs.docs.map((d) => d.data());
 
 /* ---------- autenticação da equipe ---------- */
-export async function equipe(req, mod) {
+export async function equipe(req, mod, opc = {}) {
   const h = req.headers.get('authorization') || ''; const tok = h.startsWith('Bearer ') ? h.slice(7) : '';
   if (!tok) throw falha('Faça login novamente.', 401);
   const { auth, fs } = fb(); let dec;
   try { dec = await auth.verifyIdToken(tok, true); } catch (e) { throw falha('Sessão expirada. Entre novamente.', 401); }
   const u = dadosDe(await fs.doc('usuarios/' + dec.uid).get());
   if (!u || !u.ativo) throw falha('Acesso negado.', 403);
+  // verificação em duas etapas: a sessão precisa ter sido confirmada com o código
+  if (u.mfa && !opc.semMfa && !(Array.isArray(dec.mfaSessoes) && dec.mfaSessoes.includes(dec.auth_time))) throw falha('Confirme o código de verificação para continuar.', 401);
+  if (opc.dec) opc.dec.v = dec;
   const mods = Array.isArray(mod) ? mod : (mod ? [mod] : []);
   if (mods.length && u.papel !== 'dona' && !mods.some((m) => (u.mods || []).includes(m))) throw falha('Você não tem permissão para esta ação.', 403);
   return Object.assign({}, u, { id: dec.uid });

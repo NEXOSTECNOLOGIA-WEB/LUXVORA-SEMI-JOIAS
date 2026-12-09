@@ -17,6 +17,16 @@
       $$('[data-id]', el).forEach((tr) => tr.onclick = () => editarUsuario(LX.achar('usuarios', tr.dataset.id)));
     }
   });
+  G.mfaUsuario = async (uid, acao) => {
+    const u = LX.achar('usuarios', uid); if (!u) return;
+    const msg = { exigir: `Exigir verificação em duas etapas para ${u.nome}? No próximo acesso ela vai cadastrar o celular (Google Authenticator) e o código será pedido 1x por semana em cada aparelho.`, reiniciar: `Reiniciar a verificação de ${u.nome}? O celular cadastrado deixa de valer e ela cadastra de novo no próximo acesso.`, dispensar: `Dispensar a verificação em duas etapas de ${u.nome}? Ela volta a entrar só com a senha.` }[acao];
+    if (!(await G.confirmar(msg, 'Confirmar', acao === 'dispensar'))) return;
+    try {
+      await Nuvem.api('usuarios.mfa', acao === 'exigir' ? { uid, exigir: true } : acao === 'reiniciar' ? { uid, resetar: true, exigir: true } : { uid, resetar: true, exigir: false });
+      Object.assign(u, acao === 'exigir' ? { mfaExigido: true } : acao === 'reiniciar' ? { mfa: false, mfaExigido: true } : { mfa: false, mfaExigido: false });
+      G.toast('Pronto'); G.fecharModal(); editarUsuario(u);
+    } catch (e) { G.toast(e.message, 'er'); }
+  };
   function editarUsuario(u) {
     const novo = !u; u = u || { papel: 'vendedora', mods: LX.PAPEIS.vendedora.mods.slice(), verTudo: false, comissao: 5, ativo: true };
     const eu = u.id === G.usuario().id; const donas = LX.db.usuarios.filter((x) => x.papel === 'dona' && x.ativo).length;
@@ -26,6 +36,7 @@
       <div class="campo"><label>WhatsApp</label><input name="whatsapp" value="${esc(u.whatsapp || '')}"></div><div class="campo" style="align-self:end"><div class="linha"><label class="check"><input type="checkbox" name="verTudo" ${u.verTudo ? 'checked' : ''}> Ver dados de toda a equipe</label><label class="check"><input type="checkbox" name="ativo" ${u.ativo ? 'checked' : ''} ${eu ? 'disabled' : ''}> Ativo</label></div></div>
       ${novo ? `<div class="campo full"><label>Senha provisória <small>(a pessoa troca no primeiro acesso)</small></label><input name="senha" value="${senhaTemp()}"></div>` : ''}</div>
       ${!novo && (u.aparelhos || []).length ? `<h4 style="margin:18px 0 8px">Aparelhos que já acessaram</h4><div style="font-size:13px;color:var(--suave)">${u.aparelhos.map((a) => `${esc(a.desc || 'aparelho')} · último acesso ${LX.dataHoraBR(a.ultimo)}`).join('<br>')}</div>` : ''}
+      ${!novo && G.nuvem() ? `<h4 style="margin:18px 0 8px">Verificação em duas etapas</h4><div class="linha" style="flex-wrap:wrap;gap:8px;font-size:13.5px"><span>${u.mfa ? G.st('Ativa', 'ok') + ' código do celular 1x por semana em cada aparelho' : u.mfaExigido ? G.st('Exigida', 'al') + ' será configurada no próximo acesso' : G.st('Desligada', 'ne') + ' entra só com a senha'}</span><span style="flex:1"></span>${u.mfa || u.mfaExigido ? `<button type="button" class="btn btn-s btn-sm" onclick="G.mfaUsuario('${u.id}','reiniciar')">Reiniciar (perdeu o celular)</button><button type="button" class="btn btn-s btn-sm" onclick="G.mfaUsuario('${u.id}','dispensar')">Dispensar</button>` : `<button type="button" class="btn btn-p btn-sm" onclick="G.mfaUsuario('${u.id}','exigir')">Exigir verificação</button>`}</div>` : ''}
       <h4 style="margin:18px 0 10px">Telas liberadas ${u.papel === 'dona' ? '<small style="font-weight:400;color:var(--suave)">— a dona sempre tem acesso total</small>' : ''}</h4><div id="uPerm">${permHTML(u.papel === 'dona' ? LX.TODOS_MODULOS : (u.mods || []))}</div>`,
       botoes: [!novo && !eu && !u.ativo ? { txt: 'Excluir', cls: 'btn-e', fn: async () => { if (!(await G.confirmar(`Excluir definitivamente o acesso de ${u.nome}? As vendas e o histórico dela continuam registrados.`, 'Excluir', true))) return false; if (G.nuvem()) await Nuvem.api('usuarios.excluir', { uid: u.id }); else { LX.remover('usuarios', u.id); LX.auditar('Usuário excluído', u.nome); LX.salvar(); } G.toast('Usuário excluído'); G.recarregar(); } } : null,
         !novo && !eu && G.nuvem() ? { txt: 'Encerrar sessões', fn: async () => { await Nuvem.api('usuarios.sessoes', { uid: u.id }); G.toast('Sessões encerradas — a pessoa precisa entrar de novo em todos os aparelhos'); return false; } } : null,
@@ -118,8 +129,8 @@
         aoSalvar((f) => Object.assign(v, f));
       } else if (abaCfg === 'social') {
         const s = c.social;
-        box.innerHTML = `<div class="card"><div class="fg"><div class="campo"><label>Tom de voz padrão</label><select name="tom">${G.opts([['elegante', 'Elegante'], ['romantico', 'Romântico'], ['divertido', 'Divertido'], ['direto', 'Direto e vendedor']], s.tom)}</select></div><div class="campo"><label>Público-alvo</label><input name="publico" value="${esc(s.publico)}"></div><div class="campo full"><label>Hashtags fixas</label><input name="hashtags" value="${esc(s.hashtags)}"></div><div class="campo full"><label class="check"><input type="checkbox" name="emojis" ${s.emojis ? 'checked' : ''}> Usar emojis nas legendas e mensagens</label></div></div>${salvarBtn}</div>`;
-        aoSalvar((f) => Object.assign(s, f));
+        box.innerHTML = `<div class="card"><div class="fg"><div class="campo"><label>Tom de voz padrão</label><select name="tom">${G.opts([['elegante', 'Elegante'], ['romantico', 'Romântico'], ['divertido', 'Divertido'], ['direto', 'Direto e vendedor']], s.tom)}</select></div><div class="campo"><label>Público-alvo</label><input name="publico" value="${esc(s.publico)}"></div><div class="campo full"><label>Hashtags fixas</label><input name="hashtags" value="${esc(s.hashtags)}"></div><div class="campo full"><label class="check"><input type="checkbox" name="emojis" ${s.emojis ? 'checked' : ''}> Usar emojis nas legendas e mensagens</label></div><div class="campo full"><label class="check"><input type="checkbox" name="iaVora" ${c.ia.vora !== false ? 'checked' : ''}> ✨ Vora conversa com IA (GPT, créditos da Netlify) — se a IA falhar, ela usa as respostas prontas</label></div></div>${salvarBtn}</div>`;
+        aoSalvar((f) => { c.ia.vora = !!f.iaVora; delete f.iaVora; Object.assign(s, f); });
       } else if (abaCfg === 'categorias') {
         box.innerHTML = `<div class="card" style="max-width:560px"><p style="color:var(--suave);margin-bottom:10px">Categorias aparecem na vitrine (com ícone) e no cadastro de peças.</p><div id="catL"></div><div class="linha" style="margin-top:12px"><input class="f" id="catN" placeholder="Nova categoria" style="flex:1"><button class="btn btn-p" id="catAdd">Adicionar</button></div></div>`;
         const des = () => { $('#catL').innerHTML = c.categorias.map((k, i) => `<div class="lista-it"><span style="color:var(--suave)">${LX.icone(k, 24)}</span><div class="tx"><b>${esc(k)}</b><small>${LX.db.produtos.filter((p) => p.categoria === k).length} peça(s)</small></div><button class="btn btn-sm btn-g" data-up="${i}">↑</button><button class="btn btn-sm btn-e" data-rm="${i}">Remover</button></div>`).join('');

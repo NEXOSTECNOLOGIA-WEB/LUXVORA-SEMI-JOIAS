@@ -19,14 +19,16 @@
   const estavel = (v) => { if (Array.isArray(v)) return '[' + v.map(estavel).join(',') + ']'; if (v && typeof v === 'object') return '{' + Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => JSON.stringify(k) + ':' + estavel(v[k])).join(',') + '}'; return JSON.stringify(v === undefined ? null : v); };
   const limpo = (x) => JSON.parse(JSON.stringify(x));
   N.email = (u) => LX.norm(u).replace(/[^a-z0-9._-]/g, '') + '@' + (C.dominioEmail || 'equipe.ydsemijoias.app');
-  N.api = async function (acao, dados) {
+  N.api = (acao, dados) => chamar('/api', acao, dados);
+  N.ia = (acao, dados) => chamar('/api/ia', acao, dados); // IA (créditos da Netlify)
+  async function chamar(url, acao, dados) {
     const h = { 'Content-Type': 'application/json' }; const u = (N.contaAuth || auth).currentUser;
     if (u) h.Authorization = 'Bearer ' + (await u.getIdToken());
-    let r; try { r = await fetch('/api', { method: 'POST', headers: h, body: JSON.stringify(Object.assign({ acao }, dados || {})) }); } catch (e) { throw new Error('Sem conexão com o servidor. Verifique a internet.'); }
+    let r; try { r = await fetch(url, { method: 'POST', headers: h, body: JSON.stringify(Object.assign({ acao }, dados || {})) }); } catch (e) { throw new Error('Sem conexão com o servidor. Verifique a internet.'); }
     let j = {}; try { j = await r.json(); } catch (e) { /* */ }
-    if (!r.ok) { const e = new Error(j.erro || ('Erro ' + r.status)); e.status = r.status; throw e; }
+    if (!r.ok) { const e = new Error(j.erro || (r.status === 429 ? 'Muitas mensagens seguidas — aguarde um instante.' : 'Erro ' + r.status)); e.status = r.status; throw e; }
     return j;
-  };
+  }
 
   /* ================= VITRINE ================= */
   N.atualizarHorarios = async function () {
@@ -44,13 +46,14 @@
     carregarMP();
     fs.collection('catalogo').where('ativo', '==', true).onSnapshot((s) => { const db = LX.db; db.produtos = s.docs.map((d) => d.data()); LX.substituirDb(db); }, () => {});
     fs.doc('publico/config').onSnapshot((d) => { if (d.exists) { const db = LX.db; db.config = d.data(); LX.substituirDb(db); } }, () => {});
+    fs.collection('depoimentos').limit(60).onSnapshot((s) => { const db = LX.db; db.depoimentos = s.docs.map((d) => d.data()).sort((a, b) => String(b.data || '').localeCompare(String(a.data || ''))); LX.substituirDb(db); }, () => {});
   };
   N.certificado = async (cod) => { const d = await fs.doc('certificados/' + String(cod).trim().toUpperCase()).get(); return d.exists ? d.data() : null; };
 
   /* ================= GESTÃO ================= */
-  const COLS = ['usuarios', 'produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'lancamentos', 'movimentos', 'cupons', 'certificados', 'posts', 'conversas', 'auditoria', 'leads', 'compras', 'avisos', 'alertas'];
+  const COLS = ['usuarios', 'produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'lancamentos', 'movimentos', 'cupons', 'certificados', 'posts', 'conversas', 'auditoria', 'leads', 'compras', 'avisos', 'alertas', 'avaliacoes', 'fechamentos', 'depoimentos'];
   const LIMITE = { auditoria: ['ts', 600], movimentos: ['ts', 1500], conversas: ['criadoEm', 300] };
-  const APAGAVEIS = ['produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'cupons', 'lancamentos', 'posts', 'certificados', 'leads', 'compras', 'avisos', 'alertas'];
+  const APAGAVEIS = ['produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'cupons', 'lancamentos', 'posts', 'certificados', 'leads', 'compras', 'avisos', 'alertas', 'avaliacoes', 'fechamentos', 'depoimentos'];
   const DOCS = { config: 'sistema/config', seq: 'sistema/seq', acoesFeitas: 'sistema/acoes' };
   const idDe = (c, x) => (c === 'certificados' ? (x.id || x.codigo) : x.id);
   let dados = {}; let servidor = {}; let ultimo = {}; let cancelar = []; let fila = Promise.resolve(); let tNotif;

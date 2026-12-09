@@ -5,7 +5,9 @@
    o navegador nunca decide valores.
    =================================================================== */
 import { getStore } from '@netlify/blobs';
+import crypto from 'node:crypto';
 import { fazerBackup } from '../lib/backup.mjs';
+import { conciliarPeriodo } from '../lib/conciliacao.mjs';
 import { LX, env, fb, falha, json, foto, gravarDiff, dadosDe, lista, equipe, iguais, mp, mpAtivo, aprovarPagamento, cancelarNoServidor, DOMINIO_EMAIL, tokenConta, clienteDaConta, COLS } from '../lib/servidor.mjs';
 
 /* ---------- validação ---------- */
@@ -44,6 +46,47 @@ const MSG_RECUSA = { cc_rejected_insufficient_amount: 'Saldo/limite insuficiente
 
 
 
+
+
+/* inicia o pagamento no Mercado Pago de um pedido já criado (checkout e link de pagamento) */
+async function iniciarPagamento(ped, { metodo, parcelas, cartao, email: mail, nome }, req) {
+  const { fs } = fb(); const cli = { email: mail, nome: nome || ped.cliente.nome };
+  if (simulado()) return { pedido: resumoPedido(ped), modo: 'teste' };
+    const nomeLoja = (LX.config.marca && LX.config.marca.nome) || 'Loja';
+    const base = { transaction_amount: ped.total, description: `Pedido #${ped.numero} - ${nomeLoja}`.slice(0, 120), external_reference: ped.id, notification_url: urlBase(req) + '/api/webhook-mp' };
+    try {
+      if (metodo === 'pix') {
+        const pay = await mp('POST', '/v1/payments', Object.assign({}, base, { payment_method_id: 'pix', payer: { email: cli.email, first_name: cli.nome.split(' ')[0] } }), ped.id + '-pix');
+        const td = (pay.point_of_interaction && pay.point_of_interaction.transaction_data) || {};
+        await fs.doc('pedidos/' + ped.id).set({ pagamento: { mpId: String(pay.id), pixCopiaCola: td.qr_code || '' } }, { merge: true });
+        return { pedido: resumoPedido(ped), pix: { qr: td.qr_code || '', qrBase64: td.qr_code_base64 || '', ticket: td.ticket_url || '' } };
+      }
+      const pay = await mp('POST', '/v1/payments', Object.assign({}, base, { token: String(cartao.token), installments: parcelas, payment_method_id: opc(cartao.payment_method_id, 40), issuer_id: cartao.issuer_id || undefined, payer: { email: email((cartao.payer && cartao.payer.email) || cli.email, true), identification: cartao.payer && cartao.payer.identification ? { type: opc(cartao.payer.identification.type, 10), number: opc(cartao.payer.identification.number, 20) } : undefined } }), ped.id + '-card');
+      if (pay.status === 'approved') { const p = await aprovarPagamento(ped.id, pay); return { pedido: resumoPedido(p), cartao: 'aprovado' }; }
+      if (pay.status === 'in_process' || pay.status === 'pending') { await fs.doc('pedidos/' + ped.id).set({ pagamento: { mpId: String(pay.id) } }, { merge: true }); return { pedido: resumoPedido(ped), cartao: 'analise' }; }
+      await cancelarNoServidor(ped.id, 'cartão recusado (' + (pay.status_detail || pay.status) + ')', 'Mercado Pago');
+      throw falha(MSG_RECUSA[pay.status_detail] || 'Pagamento recusado. Confira os dados ou tente o Pix.', 402);
+    } catch (e) {
+      if (e.status === 402) throw e;
+      await cancelarNoServidor(ped.id, 'falha ao iniciar pagamento', 'Sistema').catch(() => {});
+      throw falha(metodo === 'pix' ? 'Não foi possível gerar o Pix agora. Tente novamente em instantes.' : 'Não foi possível processar o cartão agora. Tente novamente ou use o Pix.', 502);
+    }
+}
+
+
+/* ---------- tokens de link (pagamento / avaliação) ---------- */
+const novoToken = () => crypto.randomBytes(18).toString('hex');
+const tokenOk = (a, b) => { const x = Buffer.from(String(a || '')); const y = Buffer.from(String(b || '')); return x.length === y.length && x.length > 0 && crypto.timingSafeEqual(x, y); };
+
+/* ---------- TOTP (verificação em duas etapas) ---------- */
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const b32enc = (buf) => { let bits = ''; for (const b of buf) bits += b.toString(2).padStart(8, '0'); let out = ''; for (let i = 0; i + 5 <= bits.length; i += 5) out += B32[parseInt(bits.slice(i, i + 5), 2)]; return out; };
+const b32dec = (s) => { let bits = ''; for (const c of String(s).replace(/=+$/, '').toUpperCase()) { const v = B32.indexOf(c); if (v < 0) continue; bits += v.toString(2).padStart(5, '0'); } const out = []; for (let i = 0; i + 8 <= bits.length; i += 8) out.push(parseInt(bits.slice(i, i + 8), 2)); return Buffer.from(out); };
+function totp(segredo, passo) { const b = Buffer.alloc(8); b.writeBigUInt64BE(BigInt(passo)); const h = crypto.createHmac('sha1', b32dec(segredo)).update(b).digest(); const o = h[h.length - 1] & 15; return String(((h.readUInt32BE(o) & 0x7fffffff) % 1e6)).padStart(6, '0'); }
+const totpOk = (segredo, codigo) => { const c = String(codigo || '').replace(/\D/g, ''); if (c.length !== 6) return false; const p = Math.floor(Date.now() / 30000); return [-1, 0, 1].some((d) => tokenOk(totp(segredo, p + d), c)); };
+const hashCod = (c) => crypto.createHash('sha256').update('lv:' + String(c).toUpperCase().replace(/[^A-Z0-9]/g, '')).digest('hex');
+const SEMANA = 7 * 864e5;
+async function liberarSessao(auth, dec) { const u = await auth.getUser(dec.uid); const cl = Object.assign({}, u.customClaims || {}); const ss = (Array.isArray(cl.mfaSessoes) ? cl.mfaSessoes : []).filter((x) => x !== dec.auth_time); ss.push(dec.auth_time); cl.mfaSessoes = ss.slice(-6); await auth.setCustomUserClaims(dec.uid, cl); }
 
 /* dados que a cliente informa no cadastro do site */
 function dadosConta(b, novo) {
@@ -123,26 +166,7 @@ const ACOES = {
       return JSON.parse(JSON.stringify(p));
     });
 
-    if (simulado()) return { pedido: resumoPedido(ped), modo: 'teste' };
-    const nomeLoja = (LX.config.marca && LX.config.marca.nome) || 'Loja';
-    const base = { transaction_amount: ped.total, description: `Pedido #${ped.numero} - ${nomeLoja}`.slice(0, 120), external_reference: ped.id, notification_url: urlBase(req) + '/api/webhook-mp' };
-    try {
-      if (metodo === 'pix') {
-        const pay = await mp('POST', '/v1/payments', Object.assign({}, base, { payment_method_id: 'pix', payer: { email: cli.email, first_name: cli.nome.split(' ')[0] } }), ped.id + '-pix');
-        const td = (pay.point_of_interaction && pay.point_of_interaction.transaction_data) || {};
-        await fs.doc('pedidos/' + ped.id).set({ pagamento: { mpId: String(pay.id), pixCopiaCola: td.qr_code || '' } }, { merge: true });
-        return { pedido: resumoPedido(ped), pix: { qr: td.qr_code || '', qrBase64: td.qr_code_base64 || '', ticket: td.ticket_url || '' } };
-      }
-      const pay = await mp('POST', '/v1/payments', Object.assign({}, base, { token: String(cartao.token), installments: parcelas, payment_method_id: opc(cartao.payment_method_id, 40), issuer_id: cartao.issuer_id || undefined, payer: { email: email((cartao.payer && cartao.payer.email) || cli.email, true), identification: cartao.payer && cartao.payer.identification ? { type: opc(cartao.payer.identification.type, 10), number: opc(cartao.payer.identification.number, 20) } : undefined } }), ped.id + '-card');
-      if (pay.status === 'approved') { const p = await aprovarPagamento(ped.id, pay); return { pedido: resumoPedido(p), cartao: 'aprovado' }; }
-      if (pay.status === 'in_process' || pay.status === 'pending') { await fs.doc('pedidos/' + ped.id).set({ pagamento: { mpId: String(pay.id) } }, { merge: true }); return { pedido: resumoPedido(ped), cartao: 'analise' }; }
-      await cancelarNoServidor(ped.id, 'cartão recusado (' + (pay.status_detail || pay.status) + ')', 'Mercado Pago');
-      throw falha(MSG_RECUSA[pay.status_detail] || 'Pagamento recusado. Confira os dados ou tente o Pix.', 402);
-    } catch (e) {
-      if (e.status === 402) throw e;
-      await cancelarNoServidor(ped.id, 'falha ao iniciar pagamento', 'Sistema').catch(() => {});
-      throw falha(metodo === 'pix' ? 'Não foi possível gerar o Pix agora. Tente novamente em instantes.' : 'Não foi possível processar o cartão agora. Tente novamente ou use o Pix.', 502);
-    }
+    return iniciarPagamento(ped, { metodo, parcelas, cartao, email: cli.email, nome: cli.nome }, req);
   },
 
   async status(b) {
@@ -202,6 +226,129 @@ const ACOES = {
       LX.db.leads.push({ id: LX.uid('ld_'), criadoEm: LX.agoraISO(), nome: cli.nome, whatsapp: cli.whatsapp, origem: 'Vora: ' + (motivo || 'contato'), clienteId: cli.id });
       gravarDiff(t, fs, antes, LX.db);
     });
+    return { ok: true };
+  },
+
+  /* ================= LINK DE PAGAMENTO ================= */
+  async 'link.criar'(b, req) {
+    await equipe(req, ['pdv', 'pedidos']); const { fs } = fb();
+    const id = idSeguro(b.id, 'pd_'); const p = dadosDe(await fs.doc('pedidos/' + id).get()); if (!p) throw falha('Venda não encontrada.', 404);
+    if (p.status === 'cancelado' || p.pagamento.status !== 'pendente') throw falha('Esta venda não está aguardando pagamento.');
+    const link = { token: novoToken(), criadoEm: LX.agoraISO(), expira: new Date(Date.now() + 72 * 36e5).toISOString() };
+    await fs.doc('pedidos/' + id).set({ link, linhaTempo: (p.linhaTempo || []).concat([{ ts: LX.agoraISO(), txt: 'Link de pagamento gerado' }]) }, { merge: true });
+    return { url: `${urlBase(req)}/?pagar=${id}&t=${link.token}`, expira: link.expira };
+  },
+  async 'link.ver'(b) {
+    const { fs } = fb(); const id = idSeguro(b.id, 'pd_'); const p = dadosDe(await fs.doc('pedidos/' + id).get());
+    if (!p || !p.link || !tokenOk(p.link.token, b.t)) throw falha('Link inválido.', 404);
+    if (p.pagamento.status === 'aprovado') return { pedido: resumoPedido(p), pago: true };
+    if (p.status === 'cancelado' || p.link.expira < LX.agoraISO()) throw falha('Este link expirou. Peça um novo para a loja.', 410);
+    const cfg = dadosDe(await fs.doc('publico/config').get()) || {};
+    return { pedido: resumoPedido(p), cliente: (p.cliente.nome || '').split(' ')[0], email: p.cliente.email || '', loja: (cfg.marca && cfg.marca.nome) || 'LUXVORA', parcelas: { max: (cfg.pagamento && cfg.pagamento.parcelasMax) || 6, semJuros: (cfg.pagamento && cfg.pagamento.parcelasSemJuros) || 3, minima: (cfg.pagamento && cfg.pagamento.parcelaMinima) || 40 } };
+  },
+  async 'link.pagar'(b, req) {
+    const { fs } = fb(); const id = idSeguro(b.id, 'pd_'); const p = dadosDe(await fs.doc('pedidos/' + id).get());
+    if (!p || !p.link || !tokenOk(p.link.token, b.t)) throw falha('Link inválido.', 404);
+    if (p.pagamento.status === 'aprovado') return { pedido: resumoPedido(p), cartao: 'aprovado' };
+    if (p.status === 'cancelado' || p.link.expira < LX.agoraISO()) throw falha('Este link expirou. Peça um novo para a loja.', 410);
+    const metodo = b.metodo === 'credito' ? 'credito' : 'pix'; const cartao = b.cartao || null;
+    if (metodo === 'credito' && !simulado() && !(cartao && cartao.token)) throw falha('Dados do cartão ausentes.');
+    const mail = email(b.email || p.cliente.email, !simulado());
+    const parcelas = Math.max(1, Math.min(12, Math.floor(Number((cartao && cartao.installments) || 1)) || 1));
+    LX.substituirDb({ config: dadosDe(await fs.doc('sistema/config').get()) || {} }, true);
+    await fs.doc('pedidos/' + id).set({ pagamento: { metodo, parcelas, email: mail } }, { merge: true });
+    p.pagamento.metodo = metodo; p.pagamento.parcelas = parcelas;
+    return iniciarPagamento(p, { metodo, parcelas, cartao, email: mail, nome: p.cliente.nome }, req);
+  },
+
+  /* ================= AVALIAÇÕES ================= */
+  async 'avaliacao.link'(b, req) {
+    await equipe(req, ['pedidos', 'entregas', 'pdv']); const { fs } = fb();
+    const id = idSeguro(b.id, 'pd_'); const p = dadosDe(await fs.doc('pedidos/' + id).get()); if (!p) throw falha('Venda não encontrada.', 404);
+    if (p.pagamento.status !== 'aprovado') throw falha('Só vendas pagas podem ser avaliadas.');
+    const av = p.avaliacao && p.avaliacao.token ? p.avaliacao : { token: novoToken(), criadoEm: LX.agoraISO() };
+    if (!p.avaliacao) await fs.doc('pedidos/' + id).set({ avaliacao: av }, { merge: true });
+    return { url: `${urlBase(req)}/?avaliar=${id}&t=${av.token}`, enviada: !!av.enviada };
+  },
+  async 'avaliacao.ver'(b) {
+    const { fs } = fb(); const id = idSeguro(b.id, 'pd_'); const p = dadosDe(await fs.doc('pedidos/' + id).get());
+    if (!p || !p.avaliacao || !tokenOk(p.avaliacao.token, b.t)) throw falha('Link inválido.', 404);
+    return { enviada: !!p.avaliacao.enviada, cliente: (p.cliente.nome || '').split(' ')[0], itens: p.itens.map((i) => ({ produtoId: i.produtoId, nome: i.nome })) };
+  },
+  async 'avaliacao.enviar'(b) {
+    const { fs } = fb(); const id = idSeguro(b.id, 'pd_'); const p = dadosDe(await fs.doc('pedidos/' + id).get());
+    if (!p || !p.avaliacao || !tokenOk(p.avaliacao.token, b.t)) throw falha('Link inválido.', 404);
+    if (p.avaliacao.enviada) throw falha('Esta compra já foi avaliada. Obrigada! 🤍', 409);
+    const nota = Math.max(1, Math.min(5, Math.round(Number(b.nota) || 0))); if (!Number(b.nota)) throw falha('Escolha de 1 a 5 estrelas.');
+    const texto = opc(b.texto, 600).replace(/<[^>]*>/g, '');
+    let foto = '';
+    if (b.foto) { const m = /^data:(image\/(jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(b.foto)); if (!m) throw falha('Foto inválida.'); const buf = Buffer.from(m[3], 'base64'); if (buf.length > 3 * 1024 * 1024) throw falha('Foto muito grande (máx. 3 MB).'); const chave = LX.uid('ft_') + '.' + (m[2] === 'jpeg' ? 'jpg' : m[2]); await getStore({ name: 'fotos', consistency: 'strong' }).set(chave, buf, { metadata: { tipo: m[1] } }); foto = '/api/foto/' + chave; }
+    const partes = String(p.cliente.nome || 'Cliente').trim().split(/\s+/); const nomeExib = b.anonimo ? 'Cliente LUXVORA' : partes[0] + (partes[1] ? ' ' + partes[1][0] + '.' : '');
+    const a = { id: LX.uid('rv_'), criadoEm: LX.agoraISO(), pedidoId: id, numero: p.numero, clienteId: p.clienteId || '', nome: nomeExib, nota, texto, foto, produtos: p.itens.map((i) => ({ produtoId: i.produtoId, nome: i.nome })), status: 'pendente' };
+    await fs.doc('avaliacoes/' + a.id).set(a);
+    await fs.doc('pedidos/' + id).set({ avaliacao: Object.assign({}, p.avaliacao, { enviada: true, nota }) }, { merge: true });
+    return { ok: true };
+  },
+
+  /* ================= CONCILIAÇÃO COM O MERCADO PAGO ================= */
+  async conciliar(b, req) {
+    const eu = await equipe(req, ['financeiro', 'caixa']); const { fs } = fb();
+    const de = dataISO(b.de); const ate = dataISO(b.ate); if (LX.diasEntre(de, ate) > 62 || ate < de) throw falha('Escolha um período de até 2 meses.');
+    if (!mpAtivo()) throw falha('Mercado Pago não está ligado (sem MP_ACCESS_TOKEN).', 400);
+    const r = await conciliarPeriodo(de, ate);
+    await auditar(fs, eu.nome, 'Conciliação Mercado Pago', `${de} a ${ate} · ${r.linhas.length} pagamentos · ${r.corrigidos} corrigido(s)`);
+    return r;
+  },
+
+  /* ================= VERIFICAÇÃO EM DUAS ETAPAS (semanal) ================= */
+  async 'mfa.status'(b, req) {
+    const box = {}; const eu = await equipe(req, null, { semMfa: true, dec: box }); const dec = box.v; const { fs, auth } = fb();
+    const seg = dadosDe(await fs.doc('segredos/' + eu.id).get()) || {}; const ap = opc(b.aparelho, 40).replace(/[^a-z0-9]/gi, '');
+    const exigido = !!(eu.mfaExigido || eu.mfa); const configurado = !!(eu.mfa && seg.ativo);
+    if (!exigido) return { exigido: false };
+    if (!configurado) return { exigido: true, configurado: false };
+    const conf = (seg.aparelhos || {})[ap];
+    const valida = Array.isArray(dec.mfaSessoes) && dec.mfaSessoes.includes(dec.auth_time);
+    if (valida && (Date.now() - dec.auth_time * 1000 < SEMANA || (conf && conf > Date.now()))) return { exigido: true, configurado: true, valido: true };
+    if (ap.length >= 12 && conf && conf > Date.now()) { await liberarSessao(auth, dec); return { exigido: true, configurado: true, valido: true, renovar: true, ate: new Date(conf).toISOString() }; }
+    return { exigido: true, configurado: true, valido: false };
+  },
+  async 'mfa.iniciar'(b, req) {
+    const eu = await equipe(req, null, { semMfa: true }); const { fs } = fb();
+    const seg = dadosDe(await fs.doc('segredos/' + eu.id).get()) || {}; if (eu.mfa && seg.ativo) throw falha('A verificação já está ativa.');
+    const segredo = b32enc(crypto.randomBytes(20));
+    await fs.doc('segredos/' + eu.id).set({ pendente: segredo, ativo: false }, { merge: true });
+    const loja = 'LUXVORA'; const conta = encodeURIComponent(loja + ':' + eu.usuario);
+    return { segredo, url: `otpauth://totp/${conta}?secret=${segredo}&issuer=${loja}&digits=6&period=30` };
+  },
+  async 'mfa.ativar'(b, req) {
+    const box = {}; const eu = await equipe(req, null, { semMfa: true, dec: box }); const { fs, auth } = fb();
+    const seg = dadosDe(await fs.doc('segredos/' + eu.id).get()) || {}; if (!seg.pendente) throw falha('Comece a configuração de novo.');
+    if (!totpOk(seg.pendente, b.codigo)) throw falha('Código incorreto. Confira a hora do celular e tente de novo.');
+    const reservas = Array.from({ length: 8 }, () => crypto.randomBytes(5).toString('hex').toUpperCase().replace(/(.{5})/, '$1-'));
+    const ap = opc(b.aparelho, 40).replace(/[^a-z0-9]/gi, ''); const aps = {}; if (ap.length >= 12) aps[ap] = Date.now() + SEMANA;
+    await fs.doc('segredos/' + eu.id).set({ segredo: seg.pendente, pendente: null, ativo: true, reservas: reservas.map(hashCod), aparelhos: aps, ativadoEm: LX.agoraISO() });
+    await fs.doc('usuarios/' + eu.id).set({ mfa: true }, { merge: true });
+    await liberarSessao(auth, box.v); await auditar(fs, eu.nome, 'Verificação em duas etapas ativada', '');
+    return { ok: true, reservas };
+  },
+  async 'mfa.verificar'(b, req) {
+    const box = {}; const eu = await equipe(req, null, { semMfa: true, dec: box }); const { fs, auth } = fb();
+    const seg = dadosDe(await fs.doc('segredos/' + eu.id).get()) || {}; if (!seg.ativo) throw falha('Verificação não configurada.');
+    const cod = String(b.codigo || '').trim(); let ok = totpOk(seg.segredo, cod); let usouReserva = false;
+    if (!ok && cod.replace(/[^A-Za-z0-9]/g, '').length === 10) { const h = hashCod(cod); const i = (seg.reservas || []).indexOf(h); if (i >= 0) { ok = true; usouReserva = true; seg.reservas.splice(i, 1); } }
+    if (!ok) { await auditar(fs, eu.nome, 'Código de verificação incorreto', ''); throw falha('Código incorreto.'); }
+    const ap = opc(b.aparelho, 40).replace(/[^a-z0-9]/gi, ''); const aps = Object.fromEntries(Object.entries(seg.aparelhos || {}).filter(([, v]) => v > Date.now()).slice(-10)); if (ap.length >= 12) aps[ap] = Date.now() + SEMANA;
+    await fs.doc('segredos/' + eu.id).set({ aparelhos: aps, reservas: seg.reservas || [] }, { merge: true });
+    await liberarSessao(auth, box.v);
+    if (usouReserva) await auditar(fs, eu.nome, 'Código reserva usado', 'restam ' + (seg.reservas || []).length);
+    return { ok: true, restamReservas: (seg.reservas || []).length };
+  },
+  async 'usuarios.mfa'(b, req) {
+    const eu = await exigirPrincipal(req); const { fs, auth } = fb();
+    const uid = String(b.uid || ''); const alvo = dadosDe(await fs.doc('usuarios/' + uid).get()); if (!alvo) throw falha('Usuário não encontrado.', 404);
+    if (b.resetar) { await fs.doc('segredos/' + uid).delete(); await fs.doc('usuarios/' + uid).set({ mfa: false }, { merge: true }); const u = await auth.getUser(uid); const cl = Object.assign({}, u.customClaims || {}); delete cl.mfaSessoes; await auth.setCustomUserClaims(uid, cl); await auditar(fs, eu.nome, 'Verificação em duas etapas reiniciada', alvo.nome); }
+    if (b.exigir != null) { await fs.doc('usuarios/' + uid).set({ mfaExigido: !!b.exigir }, { merge: true }); await auditar(fs, eu.nome, b.exigir ? 'Verificação em duas etapas exigida' : 'Verificação em duas etapas dispensada', alvo.nome); }
     return { ok: true };
   },
 

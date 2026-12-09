@@ -7,7 +7,7 @@
 (function (global) {
   'use strict';
   const KEY = 'luxvora_db_v1';
-  const VERSAO = '1.0.0';
+  const VERSAO = '1.2.0';
 
   /* ---------------- utilidades ---------------- */
   const uid = (p = '') => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -72,6 +72,7 @@
     categorias: ['Anéis', 'Brincos', 'Colares', 'Pulseiras', 'Pingentes', 'Tornozeleiras', 'Conjuntos', 'Piercings', 'Masculino'],
     social: { tom: 'elegante', publico: 'Mulheres de 18 a 45 anos em Sinop e região', hashtags: '#luxvora #prata925 #joiasdeprata #sinop #sinopmt #semijoias #acessorios', emojis: true },
     mei: { dasMensal: 82.05, tetos: { 2026: 81000, 2027: 110000, 2028: 140000 }, embalagemPeca: 3, comissaoMedia: 5, metodoBase: 'credito' },
+    ia: { vora: true, motorImagem: 'auto' },
     fiscal: { emiteNF: false, cnpj: '', ie: '', ncmPrata: '7113.11.00', ncmSemijoia: '7117.19.00', cfop: '5102', emissorUrl: 'https://emissornfe.sebrae.com.br' },
     vitrine: { aviso: 'Peças em Prata 925 com certificado de autenticidade', mostrarEsgotados: true, colecaoDestaque: 'Coleção Essencial' }
   };
@@ -85,8 +86,8 @@
     { grupo: 'Visão geral', itens: [['dashboard', 'Painel'], ['analista', 'Analista IA']] },
     { grupo: 'Vendas', itens: [['pedidos', 'Vendas'], ['entregas', 'Entregas'], ['pdv', 'Nova venda'], ['agenda', 'Agenda'], ['clientes', 'Clientes'], ['cupons', 'Cupons']] },
     { grupo: 'Catálogo', itens: [['produtos', 'Produtos'], ['compras', 'Compras e NF'], ['estoque', 'Estoque'], ['fornecedores', 'Fornecedores']] },
-    { grupo: 'Financeiro', itens: [['dre', 'Análise mensal'], ['financeiro', 'Lançamentos'], ['comissoes', 'Comissões e metas'], ['fiscal', 'MEI e notas fiscais']] },
-    { grupo: 'Marketing & IA', itens: [['social', 'Estúdio Social IA'], ['acoes', 'Central de Ações'], ['conversas', 'Conversas da Vora']] },
+    { grupo: 'Financeiro', itens: [['dre', 'Análise mensal'], ['caixa', 'Caixa e conciliação'], ['financeiro', 'Lançamentos'], ['comissoes', 'Comissões e metas'], ['fiscal', 'MEI e notas fiscais']] },
+    { grupo: 'Marketing & IA', itens: [['social', 'Estúdio Social IA'], ['acoes', 'Central de Ações'], ['avaliacoes', 'Avaliações'], ['conversas', 'Conversas da Vora']] },
     { grupo: 'Administração', menuUsuario: true, itens: [['usuarios', 'Usuários'], ['config', 'Configurações'], ['auditoria', 'Auditoria']] }
   ];
   const TODOS_MODULOS = MODULOS.flatMap((g) => g.itens.map((i) => i[0]));
@@ -94,8 +95,8 @@
     dona: { nome: 'Dona / Administradora', mods: TODOS_MODULOS, verTudo: true },
     gerente: { nome: 'Gerente', mods: TODOS_MODULOS.filter((m) => !['usuarios', 'auditoria'].includes(m)), verTudo: true },
     vendedora: { nome: 'Vendedora / Consultora', mods: ['dashboard', 'pedidos', 'entregas', 'pdv', 'agenda', 'clientes', 'produtos'], verTudo: false },
-    financeiro: { nome: 'Financeiro', mods: ['dashboard', 'financeiro', 'dre', 'comissoes', 'fiscal', 'compras', 'pedidos', 'analista'], verTudo: true },
-    marketing: { nome: 'Marketing', mods: ['dashboard', 'social', 'acoes', 'conversas', 'produtos', 'clientes', 'cupons'], verTudo: true }
+    financeiro: { nome: 'Financeiro', mods: ['dashboard', 'financeiro', 'caixa', 'dre', 'comissoes', 'fiscal', 'compras', 'pedidos', 'analista'], verTudo: true },
+    marketing: { nome: 'Marketing', mods: ['dashboard', 'social', 'acoes', 'avaliacoes', 'conversas', 'produtos', 'clientes', 'cupons'], verTudo: true }
   };
 
   /* ---------------- banco local ---------------- */
@@ -104,7 +105,7 @@
       versao: VERSAO, criadoEm: agoraISO(), seq: { pedido: 1000, compra: 0 },
       config: clone(CONFIG_PADRAO),
       usuarios: [], produtos: [], fornecedores: [], clientes: [], pedidos: [], agenda: [],
-      lancamentos: [], movimentos: [], cupons: [], certificados: [], posts: [], conversas: [], auditoria: [], leads: [], compras: [], avisos: [], alertas: []
+      lancamentos: [], movimentos: [], cupons: [], certificados: [], posts: [], conversas: [], auditoria: [], leads: [], compras: [], avisos: [], alertas: [], avaliacoes: [], fechamentos: [], depoimentos: []
     };
   }
   function mesclar(base, add) {
@@ -592,7 +593,7 @@
     return o;
   }
   function configPublica(c) {
-    const r = clone(c); delete r.social; if (r.pagamento) { delete r.pagamento.taxas; } if (r.regras) r.regras = { garantiaDias: c.regras.garantiaDias, estoqueMinimo: c.regras.estoqueMinimo };
+    const r = clone(c); delete r.social; delete r.mei; delete r.fiscal; if (r.ia) r.ia = { vora: c.ia.vora !== false }; if (r.pagamento) { delete r.pagamento.taxas; } if (r.regras) r.regras = { garantiaDias: c.regras.garantiaDias, estoqueMinimo: c.regras.estoqueMinimo };
     return r;
   }
   global.LX = {

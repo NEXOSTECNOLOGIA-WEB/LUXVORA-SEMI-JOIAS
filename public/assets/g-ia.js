@@ -108,19 +108,21 @@
     const W = 1080, H = o.formato === 'story' ? 1920 : 1080; cv.width = W; cv.height = H; const c = cv.getContext('2d');
     try { await Promise.all([document.fonts.load('italic 500 80px "Cormorant Garamond"'), document.fonts.load('400 30px Jost')]); } catch (e) { /* offline */ }
     const ac = marca().cores.acento;
-    const T = { escuro: ['#26262c', '#0b0b0d', '#ffffff', '#b9bdc3', 'escuro'], claro: ['#fdfbfa', '#ece4df', '#1e1b1a', '#6f6762', 'claro'], rose: ['#f3e2dc', '#d8b5aa', '#2a1f1c', '#5d4740', 'claro'] }[o.tema || 'escuro'];
+    const T = { escuro: ['#9C7C6F', '#5E443A', '#ffffff', '#F1DFD3', 'escuro'], claro: ['#fdfbfa', '#ece4df', '#1e1b1a', '#6f6762', 'claro'], rose: ['#f3e2dc', '#d8b5aa', '#2a1f1c', '#5d4740', 'claro'] }[o.tema || 'escuro'];
     const g = c.createRadialGradient(W * .7, H * .25, 50, W * .5, H * .5, H * .9); g.addColorStop(0, T[0]); g.addColorStop(1, T[1]); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    const fundoIA = o.fundoIA ? await img(o.fundoIA) : null;
+    if (fundoIA) { const sc = Math.max(W / fundoIA.width, H / fundoIA.height); c.drawImage(fundoIA, (W - fundoIA.width * sc) / 2, (H - fundoIA.height * sc) / 2, fundoIA.width * sc, fundoIA.height * sc); const vg = c.createLinearGradient(0, 0, 0, H); vg.addColorStop(0, T[4] === 'escuro' ? 'rgba(60,40,32,.45)' : 'rgba(255,248,244,.55)'); vg.addColorStop(.5, 'rgba(0,0,0,0)'); vg.addColorStop(1, T[4] === 'escuro' ? 'rgba(60,40,32,.6)' : 'rgba(255,248,244,.7)'); c.fillStyle = vg; c.fillRect(0, 0, W, H); }
     const rnd = semente((o.titulo || '') + (o.modelo || ''));
-    for (let i = 0; i < 70; i++) { const x = rnd() * W, y = rnd() * H, rr = rnd() * 2.2 + .4; c.globalAlpha = .15 + rnd() * .5; c.fillStyle = T[4] === 'escuro' ? '#fff' : '#ffffff'; c.beginPath(); c.arc(x, y, rr, 0, 7); c.fill(); if (rr > 2.2) { c.strokeStyle = c.fillStyle; c.lineWidth = 1; c.beginPath(); c.moveTo(x - 12, y); c.lineTo(x + 12, y); c.moveTo(x, y - 12); c.lineTo(x, y + 12); c.stroke(); } }
+    for (let i = 0; i < (fundoIA ? 0 : 70); i++) { const x = rnd() * W, y = rnd() * H, rr = rnd() * 2.2 + .4; c.globalAlpha = .15 + rnd() * .5; c.fillStyle = T[4] === 'escuro' ? '#fff' : '#ffffff'; c.beginPath(); c.arc(x, y, rr, 0, 7); c.fill(); if (rr > 2.2) { c.strokeStyle = c.fillStyle; c.lineWidth = 1; c.beginPath(); c.moveTo(x - 12, y); c.lineTo(x + 12, y); c.moveTo(x, y - 12); c.lineTo(x, y + 12); c.stroke(); } }
     c.globalAlpha = 1;
     c.strokeStyle = T[4] === 'escuro' ? 'rgba(201,205,211,.35)' : 'rgba(30,27,26,.18)'; c.lineWidth = 2; c.strokeRect(36, 36, W - 72, H - 72);
     const lg = await img('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(LX.logoSVG('full', T[4])));
     const story = H > W; let y = story ? 120 : 70;
     if (lg) { const lw = story ? 360 : 280; c.drawImage(lg, (W - lw) / 2, y, lw, lw * 120 / 320); y += lw * 120 / 320 + (story ? 50 : 26); }
-    const prata = c.createLinearGradient(0, 0, W, H); prata.addColorStop(0, '#ffffff'); prata.addColorStop(.4, '#9aa1aa'); prata.addColorStop(.7, '#eceff2'); prata.addColorStop(1, '#8f969f');
+    const prata = c.createLinearGradient(0, 0, W, H); prata.addColorStop(0, '#ffffff'); prata.addColorStop(.4, '#E2C3B2'); prata.addColorStop(.7, '#FBEDE4'); prata.addColorStop(1, '#C9A492');
     const p = o.produto;
     if (p && !['cuidado', 'frase'].includes(o.modelo)) {
-      const foto = await img(LX.fotoProduto(p)); const fw = story ? 820 : 480, fh = story ? 900 : 480; const fx = (W - fw) / 2; const fy = y;
+      const foto = await img(o.fotoIA || LX.fotoProduto(p)); const fw = story ? 820 : 480, fh = story ? 900 : 480; const fx = (W - fw) / 2; const fy = y;
       c.save(); c.beginPath(); c.moveTo(fx, fy + fh); c.lineTo(fx, fy + fw / 2); c.arc(fx + fw / 2, fy + fw / 2, fw / 2, Math.PI, 0); c.lineTo(fx + fw, fy + fh); c.closePath(); c.clip();
       if (foto) { const s = Math.max(fw / foto.width, fh / foto.height); c.drawImage(foto, fx + (fw - foto.width * s) / 2, fy + (fh - foto.height * s) / 2, foto.width * s, foto.height * s); }
       c.restore();
@@ -147,18 +149,96 @@
     c.fillText(('LINK NA BIO  ◆  ' + ig).toUpperCase().split('').join(String.fromCharCode(8202)), W / 2, H - (story ? 110 : 66));
     return cv;
   };
-  let estado = null; let abaSocial = 'criar';
+  let estado = null; let abaSocial = 'ia';
+  const estadoPadrao = (prod) => ({ produtoId: prod || '', formato: 'feed', modelo: prod ? 'destaque' : 'lancamento', tom: LX.config.social.tom || 'elegante', tema: 'escuro', mostrarPreco: true, titulo: '', sub: '', legenda: '', hashtags: '', horario: '', dataIdx: 0 });
   G.registrar('social', {
     render(el, params) {
-      if (!estado || params.prod) estado = { produtoId: params.prod || '', formato: 'feed', modelo: params.prod ? 'destaque' : 'lancamento', tom: LX.config.social.tom || 'elegante', tema: 'escuro', mostrarPreco: true, titulo: '', sub: '', legenda: '', hashtags: '', horario: '', dataIdx: 0 };
+      if (!estado || params.prod) estado = estadoPadrao(params.prod);
       if (params.prod) history.replaceState(null, '', '#/social');
       el.innerHTML = `<div class="ia-box" style="margin-bottom:16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:260px"><span class="ia-tag">${G.ico('brilho', 12)} agente de redes sociais</span><h3 style="font-size:19px;margin-top:8px">Estúdio Social IA</h3><p style="color:#c4c7cc;font-size:13.5px;margin-top:4px">Cria a arte com a identidade da marca, escreve a legenda, escolhe as hashtags e monta o calendário da semana a partir do seu estoque, das datas comemorativas e das peças paradas.</p></div><div class="linha"><button class="btn btn-a" id="soSemana">${G.ico('brilho', 16)} Planejar a próxima semana</button></div></div>
-        <div class="tabs">${[['criar', 'Criar post'], ['plano', 'Planejamento'], ['marca', 'Bio, destaques e roteiros']].map(([k, n]) => `<button data-t="${k}" class="${abaSocial === k ? 'on' : ''}">${n}</button>`).join('')}</div><div id="soC"></div>`;
+        <div class="tabs">${[['ia', '✨ Estúdio IA'], ['criar', 'Criar post'], ['plano', 'Planejamento'], ['marca', 'Bio, destaques e roteiros']].map(([k, n]) => `<button data-t="${k}" class="${abaSocial === k ? 'on' : ''}">${n}</button>`).join('')}</div><div id="soC"></div>`;
       $$('[data-t]', el).forEach((b) => b.onclick = () => { abaSocial = b.dataset.t; G.recarregar(); });
       $('#soSemana').onclick = planejarSemana;
-      if (abaSocial === 'criar') abaCriar($('#soC')); else if (abaSocial === 'plano') abaPlano($('#soC')); else abaMarca($('#soC'));
+      if (abaSocial === 'ia') abaIA($('#soC')); else if (abaSocial === 'criar') abaCriar($('#soC')); else if (abaSocial === 'plano') abaPlano($('#soC')); else abaMarca($('#soC'));
     }
   });
+  /* ======== Estúdio IA (GPT e Gemini pelos créditos da Netlify) ======== */
+  const CENARIOS = [['Mármore rosé', 'soft blush-pink marble surface with champagne silk draped behind, gentle window light'], ['Veludo nude', 'nude velvet jewelry display, warm soft studio light, subtle shadows'], ['Seda champagne', 'flowing champagne satin fabric with soft highlights and bokeh'], ['Pétalas e luz', 'scattered pale pink rose petals on cream linen, morning sunlight'], ['Espelho e brilho', 'mirror surface with soft reflections and tiny sparkles, rosé tones'], ['Concha e areia', 'smooth beige sand with a pearl seashell, soft natural light'], ['Natal elegante', 'elegant christmas setting with blush ornaments, warm fairy-light bokeh'], ['Dia das Mães', 'delicate peonies and a gift box with satin ribbon, soft pastel light']];
+  const galeria = () => { try { return JSON.parse(localStorage.getItem('luxvora_galeria_ia') || '[]'); } catch (e) { return []; } };
+  const guardarGaleria = (g) => { try { localStorage.setItem('luxvora_galeria_ia', JSON.stringify(g.slice(0, 40))); } catch (e) { /* */ } };
+  let iaEst = { cen: 0, form: 'feed', n: 2, motor: '', tipoTxt: 'legenda', resultadoTxt: null };
+  function abaIA(el) {
+    if (!G.nuvem()) { el.innerHTML = G.vazio('Estúdio IA disponível na versão publicada', '<br><small>A IA roda no servidor da Netlify, usando os créditos do seu plano.</small>', 'brilho'); return; }
+    const comFoto = LX.db.produtos.filter((p) => (p.fotos || []).length); const ps = LX.produtosAtivos();
+    const gal = galeria();
+    el.innerHTML = `<div class="grid g2" style="margin-bottom:16px">
+      <div class="card"><h3>📸 Foto profissional da peça <small>a IA troca só o fundo</small></h3><div class="fg">
+        <div class="campo full"><label>Peça (usa a 1ª foto)</label><select id="iaPeca">${G.opts(comFoto.map((p) => [p.id, p.nome]), '', comFoto.length ? 'Escolha uma peça…' : 'Nenhuma peça com foto — envie abaixo')}</select></div>
+        <div class="campo full"><label>…ou envie uma foto tirada no celular</label><input type="file" id="iaArq" accept="image/*"></div>
+        <div class="campo full"><label>Cenário</label><div class="linha" style="flex-wrap:wrap;gap:6px">${CENARIOS.map(([n], i) => `<button class="chip ${iaEst.cen === i ? 'on' : ''}" data-cen="${i}">${n}</button>`).join('')}<button class="chip ${iaEst.cen === -1 ? 'on' : ''}" data-cen="-1">✍️ Do meu jeito</button></div></div>
+        ${iaEst.cen === -1 ? '<div class="campo full"><label>Descreva o cenário</label><input id="iaCenTxt" placeholder="ex.: sobre um livro antigo com flores secas, luz de fim de tarde"></div>' : ''}
+        <div class="campo"><label>Formato</label><select id="iaForm1">${G.opts([['feed', 'Quadrado (feed)'], ['retrato', 'Retrato 4:5'], ['story', 'Story / Reels']], iaEst.form)}</select></div>
+        <div class="campo"><label>Variações</label><select id="iaN1">${G.opts([[1, '1'], [2, '2'], [3, '3']], iaEst.n)}</select></div></div>
+        <button class="btn btn-a" id="iaGerarFoto" style="margin-top:10px">${G.ico('brilho', 15)} Gerar fotos</button></div>
+      <div class="card"><h3>🎨 Arte para post <small>fundo exclusivo + sua logo e texto</small></h3><div class="fg">
+        <div class="campo full"><label>Tema da arte</label><input id="iaTema" placeholder="ex.: lançamento coleção Essencial, Dia dos Namorados, promoção de anéis"></div>
+        <div class="campo full"><label>Cena de fundo <small>(a IA pode sugerir)</small></label><textarea id="iaCena" style="min-height:60px" placeholder="ex.: seda rosé com luz suave e brilhos"></textarea></div>
+        <div class="campo"><label>Formato</label><select id="iaForm2">${G.opts([['feed', 'Quadrado (feed)'], ['story', 'Story / Reels']], iaEst.form === 'story' ? 'story' : 'feed')}</select></div>
+        <div class="campo"><label>Motor de imagem</label><select id="iaMotor">${G.opts([['', 'Automático'], ['openai', 'GPT (OpenAI)'], ['gemini', 'Gemini (Google)']], iaEst.motor)}</select></div></div>
+        <div class="linha" style="margin-top:10px"><button class="btn btn-s" id="iaIdeia">${G.ico('brilho', 15)} Ideia com IA</button><button class="btn btn-a" id="iaGerarArte">Gerar fundos</button></div></div></div>
+      <div class="card" style="margin-bottom:16px"><div class="linha entre"><h3>Galeria <small>${gal.length} imagem(ns) geradas neste aparelho</small></h3>${gal.length ? '<button class="btn btn-g btn-sm" id="iaLimpar">Limpar galeria</button>' : ''}</div><div id="iaGal" class="gal-ia">${gal.length ? gal.map((x, i) => `<div class="it-ia"><img src="${esc(x.url)}" alt="" loading="lazy"><small>${esc(x.tipo === 'cenario' ? 'Foto · ' + (x.peca || 'peça') : 'Fundo · ' + (x.tema || 'arte'))} · ${esc(x.motor || '')}</small><div class="linha" style="gap:4px;flex-wrap:wrap"><a class="btn btn-g btn-sm" href="${esc(x.url)}" download="luxvora-ia-${i + 1}.png" target="_blank">Baixar</a><button class="btn btn-s btn-sm" data-usar="${i}">Usar no post</button>${x.tipo === 'cenario' && x.pecaId ? `<button class="btn btn-g btn-sm" data-salvar="${i}">Salvar na peça</button>` : ''}</div></div>`).join('') : '<p style="color:var(--suave)">As imagens geradas aparecem aqui.</p>'}</div></div>
+      <div class="card" style="margin-bottom:16px"><h3>✍️ Textos com IA</h3><div class="linha" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">${[['legenda', 'Legenda + hashtags'], ['roteiro', 'Roteiro de reels'], ['calendario', 'Calendário do mês'], ['respostas', 'Respostas para comentários']].map(([k, n]) => `<button class="chip ${iaEst.tipoTxt === k ? 'on' : ''}" data-txt="${k}">${n}</button>`).join('')}</div>
+        <div class="fg"><div class="campo"><label>Peça <small>(opcional)</small></label><select id="iaTxtPeca">${G.opts(ps.map((p) => [p.id, p.nome]), '', 'Nenhuma / todas')}</select></div><div class="campo"><label>Tema / pedido</label><input id="iaTxtTema" placeholder="ex.: post de sexta à noite, foco em presente"></div></div>
+        <button class="btn btn-a" id="iaGerarTxt" style="margin-top:10px">${G.ico('brilho', 15)} Gerar</button><div id="iaTxtRes" style="margin-top:12px"></div></div>
+      <div class="card"><h3>Uso de IA <small>créditos da Netlify (estimativa)</small></h3><div id="iaUso" style="font-size:13.5px;color:var(--suave)">Carregando…</div></div>`;
+    $$('[data-cen]', el).forEach((b) => b.onclick = () => { iaEst.cen = Number(b.dataset.cen); G.recarregar(); });
+    $$('[data-txt]', el).forEach((b) => b.onclick = () => { iaEst.tipoTxt = b.dataset.txt; iaEst.resultadoTxt = null; G.recarregar(); });
+    const ocupado = (b, t) => { b.disabled = !!t; if (t) { b.dataset.t = b.innerHTML; b.textContent = t; } else if (b.dataset.t) b.innerHTML = b.dataset.t; };
+    const addGal = (itens) => { const g = galeria(); itens.forEach((x) => g.unshift(x)); guardarGaleria(g); G.recarregar(); };
+    const gerarVarios = async (n, dados) => { const rs = await Promise.allSettled(Array.from({ length: n }, () => Nuvem.ia('imagem', dados))); const ok = rs.filter((r) => r.status === 'fulfilled').map((r) => r.value); const er = rs.find((r) => r.status === 'rejected'); if (!ok.length) throw (er && er.reason) || new Error('Falha ao gerar'); if (er) G.toast(`${ok.length} de ${n} geradas — ${er.reason.message}`, 'er'); return ok; };
+    $('#iaGerarFoto').onclick = async (e) => {
+      const b = e.currentTarget; iaEst.form = $('#iaForm1').value; iaEst.n = Number($('#iaN1').value);
+      const pid = $('#iaPeca').value; const arq = $('#iaArq').files[0]; let foto = ''; let p = null;
+      if (arq) foto = await LX.comprimirImagem(arq, 1400, 0.88); else if (pid) { p = LX.achar('produtos', pid); foto = p.fotos[0]; }
+      if (!foto) return G.toast('Escolha uma peça com foto ou envie uma foto', 'er');
+      if (!/^(data:image\/|\/api\/foto\/)/.test(foto)) return G.toast('Esta foto não está no armazenamento da loja — envie o arquivo', 'er');
+      const descricao = iaEst.cen === -1 ? ($('#iaCenTxt').value || '') : CENARIOS[iaEst.cen][1];
+      ocupado(b, 'Criando fotos… (até 1 min)');
+      try { const r = await gerarVarios(iaEst.n, { modo: 'cenario', foto, descricao, formato: iaEst.form }); addGal(r.map((x) => ({ url: x.url, motor: x.motor, tipo: 'cenario', peca: p ? p.nome : 'foto enviada', pecaId: p ? p.id : '' }))); G.toast('Fotos prontas ✨'); LX.auditar('IA: fotos geradas', (p ? p.nome : 'foto enviada') + ' · ' + r.length); LX.salvar(); }
+      catch (x) { G.toast(x.message, 'er'); ocupado(b, ''); }
+    };
+    $('#iaIdeia').onclick = async (e) => { const b = e.currentTarget; ocupado(b, 'Pensando…'); try { const r = await Nuvem.ia('texto', { tipo: 'arte', tema: $('#iaTema').value, datas: LX.proximasDatas(45).map((d) => d.data + ' ' + d.nome) }); const o = r.resultado || {}; if (o.cena) $('#iaCena').value = o.cena; if (o.titulo && !$('#iaTema').value) $('#iaTema').value = o.titulo; iaEst.ideia = o; G.toast('Ideia pronta — ajuste se quiser'); } catch (x) { G.toast(x.message, 'er'); } ocupado(b, ''); };
+    $('#iaGerarArte').onclick = async (e) => {
+      const b = e.currentTarget; iaEst.form = $('#iaForm2').value; iaEst.motor = $('#iaMotor').value; const tema = $('#iaTema').value.trim(); const cena = $('#iaCena').value.trim();
+      if (!tema && !cena) return G.toast('Descreva o tema ou a cena', 'er');
+      ocupado(b, 'Criando fundos…');
+      try { const r = await gerarVarios(2, { modo: 'fundo', descricao: cena || tema, formato: iaEst.form, motor: iaEst.motor }); addGal(r.map((x) => ({ url: x.url, motor: x.motor, tipo: 'fundo', tema, titulo: (iaEst.ideia && iaEst.ideia.titulo) || tema, sub: (iaEst.ideia && iaEst.ideia.sub) || '', formato: iaEst.form }))); G.toast('Fundos prontos — clique em "Usar no post"'); LX.auditar('IA: fundos de arte', tema || cena); LX.salvar(); }
+      catch (x) { G.toast(x.message, 'er'); ocupado(b, ''); }
+    };
+    $$('[data-usar]', el).forEach((b) => b.onclick = () => { const x = galeria()[b.dataset.usar]; estado = estado || estadoPadrao(); if (x.tipo === 'cenario') { estado.fotoIA = x.url; if (x.pecaId) estado.produtoId = x.pecaId; estado.fundoIA = ''; } else { estado.fundoIA = x.url; estado.formato = x.formato === 'story' ? 'story' : 'feed'; if (x.titulo) estado.titulo = x.titulo; if (x.sub) estado.sub = x.sub; } abaSocial = 'criar'; G.recarregar(); G.toast('Imagem aplicada no post — ajuste o texto e baixe'); });
+    $$('[data-salvar]', el).forEach((b) => b.onclick = () => { const x = galeria()[b.dataset.salvar]; const p = LX.achar('produtos', x.pecaId); if (!p) return G.toast('Peça não encontrada', 'er'); if (!G.pode('produtos')) return G.toast('Sem permissão para editar peças', 'er'); p.fotos = [x.url].concat((p.fotos || []).filter((f) => f !== x.url)).slice(0, 8); LX.auditar('IA: foto salva na peça', p.nome); LX.salvar(); G.toast('Foto salva como principal da peça'); });
+    if ($('#iaLimpar')) $('#iaLimpar').onclick = () => { guardarGaleria([]); G.recarregar(); };
+    $('#iaGerarTxt').onclick = async (e) => {
+      const b = e.currentTarget; const p = LX.achar('produtos', $('#iaTxtPeca').value); const pecas = (p ? [p] : ps.slice(0, 25)).map((x) => ({ nome: x.nome, preco: LX.precoAtual(x), categoria: x.categoria, estoque: x.estoque }));
+      ocupado(b, 'Escrevendo…');
+      try { const r = await Nuvem.ia('texto', { tipo: iaEst.tipoTxt, tema: $('#iaTxtTema').value, pecas, datas: LX.proximasDatas(45).map((d) => d.data + ' ' + d.nome) }); iaEst.resultadoTxt = r; mostrarTexto(r); } catch (x) { G.toast(x.message, 'er'); }
+      ocupado(b, '');
+    };
+    if (iaEst.resultadoTxt) mostrarTexto(iaEst.resultadoTxt);
+    Nuvem.ia('uso', {}).then((r) => { const ms = r.meses || []; $('#iaUso').innerHTML = ms.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Mês</th><th class="num">Conversas Vora</th><th class="num">Textos</th><th class="num">Imagens</th><th class="num">Créditos (aprox.)</th></tr></thead><tbody>${ms.map((m) => `<tr><td>${esc(m.mes)}</td><td class="num">${m.vora}</td><td class="num">${m.textos}</td><td class="num">${m.imagens}</td><td class="num"><b>${m.creditos}</b></td></tr>`).join('')}</tbody></table></div><p style="margin-top:8px;font-size:12px">Estimativa pelo preço dos modelos (US$ 1 = 180 créditos). O valor oficial fica no painel da Netlify → Usage.</p>` : 'Nenhum uso ainda este mês.'; }).catch((x) => { $('#iaUso').textContent = x.message; });
+  }
+  function mostrarTexto(r) {
+    const o = r.resultado || {}; const box = $('#iaTxtRes'); if (!box) return; let txt = '';
+    if (r.tipo === 'legenda') txt = (o.legenda || '') + '\n\n' + (o.hashtags || '');
+    else if (r.tipo === 'roteiro') txt = `${o.titulo || 'Roteiro'}\n\n` + (o.cenas || []).map((c) => `[${c.tempo}] ${c.cena}${c.texto ? '\n   Texto na tela: ' + c.texto : ''}`).join('\n') + (o.audio ? `\n\nÁudio: ${o.audio}` : '') + (o.legenda ? `\n\nLegenda: ${o.legenda}` : '');
+    else if (r.tipo === 'calendario') txt = (o.posts || []).map((x) => `${LX.dataBR(x.data)} · ${x.formato} · ${x.tema}${x.peca ? ' (' + x.peca + ')' : ''}\n   ${x.ideia}`).join('\n');
+    else if (r.tipo === 'respostas') txt = (o.respostas || []).map((x) => `▸ ${x.situacao}\n${x.resposta}`).join('\n\n');
+    else txt = JSON.stringify(o, null, 2);
+    box.innerHTML = `<textarea id="iaTxtOut" style="width:100%;min-height:240px;font-size:13.5px;line-height:1.5">${esc(txt.trim())}</textarea><div class="linha" style="margin-top:6px"><button class="btn btn-p btn-sm" id="iaCopiar">Copiar</button>${r.tipo === 'legenda' ? '<button class="btn btn-s btn-sm" id="iaParaPost">Usar no post</button>' : ''}</div>`;
+    $('#iaCopiar').onclick = async () => { try { await navigator.clipboard.writeText($('#iaTxtOut').value); } catch (e) { $('#iaTxtOut').select(); document.execCommand('copy'); } G.toast('Copiado'); };
+    if ($('#iaParaPost')) $('#iaParaPost').onclick = () => { estado = estado || estadoPadrao(); estado.legenda = o.legenda || ''; estado.hashtags = o.hashtags || ''; abaSocial = 'criar'; G.recarregar(); G.toast('Legenda aplicada no post'); };
+  }
+
   function abaCriar(el) {
     const ps = LX.produtosAtivos(); const datas = LX.proximasDatas(90);
     el.innerHTML = `<div class="grid" style="grid-template-columns:minmax(280px,380px) 1fr;align-items:start" id="soGrid">
@@ -166,14 +246,14 @@
         <div class="campo"><label>Modelo de post</label><select id="sModelo">${G.opts(Object.entries(MODELOS), estado.modelo)}</select></div>
         <div class="campo" id="cProd"><label>Peça</label><select id="sProd">${G.opts(ps.map((p) => [p.id, p.nome + ' · ' + brl(LX.precoAtual(p))]), estado.produtoId, ps.length ? 'Escolha uma peça' : 'Cadastre peças primeiro')}</select></div>
         <div class="campo" id="cData"><label>Data comemorativa</label><select id="sData">${G.opts(datas.map((d, i) => [i, d.nome + ' · ' + LX.dataBR(d.data)]), estado.dataIdx)}</select></div>
-        <div class="fg"><div class="campo"><label>Formato</label><select id="sFormato">${G.opts([['feed', 'Feed (1:1)'], ['story', 'Story / Reels (9:16)']], estado.formato)}</select></div><div class="campo"><label>Visual</label><select id="sTema">${G.opts([['escuro', 'Noite (preto e prata)'], ['claro', 'Pérola (claro)'], ['rose', 'Rosé']], estado.tema)}</select></div></div>
+        <div class="fg"><div class="campo"><label>Formato</label><select id="sFormato">${G.opts([['feed', 'Feed (1:1)'], ['story', 'Story / Reels (9:16)']], estado.formato)}</select></div><div class="campo"><label>Visual</label><select id="sTema">${G.opts([['escuro', 'Rosé profundo'], ['claro', 'Pérola (claro)'], ['rose', 'Rosé']], estado.tema)}</select></div></div>
         <div class="campo"><label>Tom da legenda</label><select id="sTom">${G.opts(Object.entries(TONS), estado.tom)}</select></div>
         <label class="check"><input type="checkbox" id="sPreco" ${estado.mostrarPreco ? 'checked' : ''}> Mostrar preço na arte</label>
         <button class="btn btn-a" id="sGerar" style="height:44px">${G.ico('brilho', 16)} Gerar com IA</button>
         <div class="campo"><label>Título da arte</label><input id="sTit" value="${esc(estado.titulo)}"></div><div class="campo"><label>Subtítulo</label><input id="sSub" value="${esc(estado.sub)}"></div>
         <button class="btn btn-s" id="sAtual">Atualizar arte</button></div></div>
       <div class="card"><div class="grid" style="grid-template-columns:minmax(220px,1fr) minmax(240px,1fr);align-items:start">
-        <div><canvas id="sCanvas" style="width:100%;border-radius:10px;box-shadow:0 10px 30px -12px rgba(0,0,0,.4);background:#111"></canvas><div class="linha" style="margin-top:10px"><button class="btn btn-p btn-sm" id="sBaixar">${G.ico('baixar', 14)} Baixar imagem</button><button class="btn btn-s btn-sm" id="sVar">Outra variação</button></div></div>
+        <div><canvas id="sCanvas" style="width:100%;border-radius:10px;box-shadow:0 10px 30px -12px rgba(0,0,0,.4);background:#111"></canvas><div class="linha" style="margin-top:10px"><button class="btn btn-p btn-sm" id="sBaixar">${G.ico('baixar', 14)} Baixar imagem</button><button class="btn btn-s btn-sm" id="sVar">Outra variação</button>${estado.fundoIA || estado.fotoIA ? '<button class="btn btn-g btn-sm" id="sTirarIA">Tirar imagem da IA</button>' : ''}</div></div>
         <div class="grid"><div class="campo"><label>Legenda</label><textarea id="sLeg" rows="11">${esc(estado.legenda)}</textarea></div><div class="campo"><label>Hashtags</label><textarea id="sHash" rows="3">${esc(estado.hashtags)}</textarea></div><p style="font-size:12.5px;color:var(--suave)" id="sHor">${esc(estado.horario)}</p>
           <div class="linha"><button class="btn btn-s btn-sm" id="sCopiar">${G.ico('copiar', 14)} Copiar legenda + hashtags</button><button class="btn btn-a btn-sm" id="sSalvar">Salvar no planejamento</button></div></div></div></div></div>`;
     if (innerWidth < 1100) $('#soGrid').style.gridTemplateColumns = '1fr';
@@ -187,7 +267,8 @@
     ['sFormato', 'sTema', 'sPreco', 'sProd', 'sData'].forEach((i) => ($('#' + i).onchange = () => { ler(); desenhar(); }));
     $('#sBaixar').onclick = () => { ler(); G.baixar(`post-${estado.modelo}-${Date.now()}.png`, $('#sCanvas').toDataURL('image/png')); };
     $('#sCopiar').onclick = () => { ler(); G.copiar(estado.legenda + '\n\n' + estado.hashtags); };
-    $('#sSalvar').onclick = () => { ler(); if (!estado.titulo) return G.toast('Gere o conteúdo primeiro', 'er'); LX.inserir('posts', { modelo: estado.modelo, formato: estado.formato, tema: estado.tema, tom: estado.tom, produtoId: estado.produtoId, titulo: estado.titulo, sub: estado.sub, legenda: estado.legenda, hashtags: estado.hashtags, mostrarPreco: estado.mostrarPreco, dataCom: datas[estado.dataIdx] || null, data: LX.addDias(LX.hojeISO(), 1), status: 'ideia' }); G.toast('Post salvo no planejamento'); };
+    if ($('#sTirarIA')) $('#sTirarIA').onclick = () => { estado.fundoIA = ''; estado.fotoIA = ''; G.recarregar(); };
+    $('#sSalvar').onclick = () => { ler(); if (!estado.titulo) return G.toast('Gere o conteúdo primeiro', 'er'); LX.inserir('posts', { fundoIA: estado.fundoIA || '', fotoIA: estado.fotoIA || '', modelo: estado.modelo, formato: estado.formato, tema: estado.tema, tom: estado.tom, produtoId: estado.produtoId, titulo: estado.titulo, sub: estado.sub, legenda: estado.legenda, hashtags: estado.hashtags, mostrarPreco: estado.mostrarPreco, dataCom: datas[estado.dataIdx] || null, data: LX.addDias(LX.hojeISO(), 1), status: 'ideia' }); G.toast('Post salvo no planejamento'); };
     if (estado.titulo) desenhar(); else if (estado.produtoId || ['cuidado', 'frase'].includes(estado.modelo) || !ps.length) { if (!ps.length && !['cuidado', 'frase', 'bastidores', 'data'].includes(estado.modelo)) { $('#sModelo').value = 'bastidores'; vis(); } gerar(); } else desenhar();
   }
   function planejarSemana() {

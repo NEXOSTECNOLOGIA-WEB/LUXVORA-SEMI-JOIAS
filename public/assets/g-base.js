@@ -34,6 +34,8 @@
     usuarios: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.2-4 4.3-6 8-6s6.8 2 8 6"/>',
     config: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
     auditoria: '<path d="M12 3l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/>',
+    caixa: '<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20"/><path d="M7 15h3"/><path d="M6 6V4h12v2"/>',
+    avaliacoes: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
     sino: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
     sair: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
     loja: '<path d="M3 9l1.5-5h15L21 9M3 9v11h18V9M3 9h18"/><path d="M9 20v-6h6v6"/>',
@@ -74,7 +76,8 @@
     const pri = $('input,select,textarea', j); if (pri && pri.type !== 'file') setTimeout(() => pri.focus(), 50);
     return j;
   };
-  G.fecharModal = () => { $('#camada').classList.remove('on'); $('#camada').innerHTML = ''; };
+  const limparId = () => { if (/[?&]id=/.test(location.hash)) history.replaceState(null, '', location.hash.split('?')[0]); };
+  G.fecharModal = () => { limparId(); $('#camada').classList.remove('on'); $('#camada').innerHTML = ''; if (G.aplicarPendente) G.aplicarPendente(); };
   G.confirmar = (msg, txt = 'Confirmar', perigo = false) => new Promise((ok) => {
     G.modal({ titulo: 'Confirmação', tam: 'p', html: `<p style="line-height:1.6">${msg}</p>`, botoes: [{ txt: 'Cancelar', fn: () => { ok(false); } }, { txt, cls: perigo ? 'btn-e' : 'btn-p', fn: () => { ok(true); } }] });
   });
@@ -82,7 +85,7 @@
     G.modal({ titulo, tam: 'p', html: `<div class="campo"><label>${rotulo}</label><input id="ptx" value="${esc(valor)}"></div>`, botoes: [{ txt: 'Cancelar', fn: () => ok(null) }, { txt: 'OK', cls: 'btn-p', fn: (j) => ok($('#ptx', j).value) }] });
   });
   G.gaveta = (titulo, html, aoAbrir) => { const g = $('#gaveta'); g.innerHTML = `<div class="jc"><h3 style="font-size:17px">${titulo}</h3><button class="icbtn" onclick="G.fecharGaveta()">${G.ico('x')}</button></div><div class="jb">${html}</div>`; g.classList.add('on'); if (aoAbrir) aoAbrir(g); return g; };
-  G.fecharGaveta = () => $('#gaveta').classList.remove('on');
+  G.fecharGaveta = () => { limparId(); const on = $('#gaveta').classList.contains('on'); $('#gaveta').classList.remove('on'); if (on && G.aplicarPendente) G.aplicarPendente(); };
   G.lerForm = (el) => {
     const o = {};
     $$('[name]', el).forEach((i) => {
@@ -188,14 +191,58 @@
   async function entrarNuvem() {
     const fu = Nuvem.usuarioAtual(); if (!fu) return telaLogin();
     $('#raiz').innerHTML = `<div style="min-height:100vh;display:grid;place-items:center;color:var(--suave)">Carregando dados da loja…</div>`;
+    if (!(await verificacao())) return;
+    $('#raiz').innerHTML = `<div style="min-height:100vh;display:grid;place-items:center;color:var(--suave)">Carregando dados da loja…</div>`;
     await Nuvem.carregarGestao();
     const u = LX.achar('usuarios', fu.uid);
     if (!u || !u.ativo) { await Nuvem.sair(); return telaLogin('Este acesso não está ativo. Fale com a administradora.'); }
     LX.auditar('Entrou no sistema', u.nome); LX.setUsuario(u); LX.salvar(); entrar(u);
     registrarAparelho();
   }
+  function idAparelho() { let id = localStorage.getItem('luxvora_aparelho'); if (!id) { const a = new Uint8Array(12); crypto.getRandomValues(a); id = Array.from(a, (b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('luxvora_aparelho', id); } return id; }
+  /* ---------- verificação em duas etapas: pede o código 1x por semana em cada aparelho ---------- */
+  async function verificacao() {
+    const st = await Nuvem.api('mfa.status', { aparelho: idAparelho() });
+    if (!st.exigido || st.valido) { if (st.renovar) await Nuvem.usuarioAtual().getIdToken(true); return true; }
+    return new Promise((ok) => (st.configurado ? telaCodigo(ok) : telaConfigurarMfa(ok)));
+  }
+  const casca2 = (titulo, sub, corpo) => `<div class="login"><div class="lado"><div><div class="lg">${LX.logoHTML('full', 'escuro')}</div><p>Verificação em duas etapas: além da senha, um código do seu celular. É pedida só uma vez por semana em cada aparelho.</p></div></div><div class="form"><div><h2>${titulo}</h2><p class="sub">${sub}</p>${corpo}<button type="button" class="btn btn-g" id="mSair" style="margin-top:10px;width:100%">Sair</button></div></div></div>`;
+  async function liberado(ok) { await Nuvem.usuarioAtual().getIdToken(true); ok(true); }
+  function telaCodigo(ok) {
+    $('#raiz').innerHTML = casca2('Código de verificação', 'Abra o app autenticador (Google Authenticator, Microsoft Authenticator…) e digite o código de 6 números da LUXVORA.', `<form id="fMfa" class="grid">
+      <div class="campo"><label>Código</label><input name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required style="font-size:22px;letter-spacing:.3em;text-align:center"></div>
+      <div id="mErro" style="color:var(--erro);font-size:13px;min-height:18px"></div>
+      <button class="btn btn-p" style="height:44px">Confirmar</button>
+      <p style="font-size:12px;color:var(--suave);line-height:1.5">Perdeu o celular? Digite um dos códigos reserva (formato XXXXX-XXXXX) ou peça para a administradora principal reiniciar sua verificação.</p></form>`);
+    $('#mSair').onclick = () => { Nuvem.sair(); telaLogin(); };
+    const inp = $('#fMfa [name=codigo]'); inp.focus();
+    $('#fMfa').onsubmit = async (e) => {
+      e.preventDefault(); const b = $('#fMfa .btn-p'); b.disabled = true; $('#mErro').textContent = '';
+      try { const r = await Nuvem.api('mfa.verificar', { codigo: inp.value.trim(), aparelho: idAparelho() }); if (r.restamReservas != null && r.restamReservas < 3) setTimeout(() => G.toast(`Restam ${r.restamReservas} códigos reserva. Peça para reiniciar a verificação e gerar novos.`, 'er'), 1500); await liberado(ok); }
+      catch (x) { $('#mErro').textContent = x.message; b.disabled = false; inp.select(); }
+    };
+  }
+  async function telaConfigurarMfa(ok) {
+    $('#raiz').innerHTML = casca2('Ative a verificação', 'A administradora pediu mais segurança no seu acesso. Leva 1 minuto:', '<div id="mCorpo" style="color:var(--suave)">Preparando…</div>');
+    $('#mSair').onclick = () => { Nuvem.sair(); telaLogin(); };
+    let d; try { d = await Nuvem.api('mfa.iniciar', {}); } catch (x) { $('#mCorpo').innerHTML = `<p style="color:var(--erro)">${esc(x.message)}</p>`; return; }
+    $('#mCorpo').innerHTML = `<ol style="font-size:13.5px;line-height:1.6;padding-left:18px;margin-bottom:12px"><li>Instale no celular o <b>Google Authenticator</b> ou <b>Microsoft Authenticator</b> (grátis).</li><li>No app, toque em <b>+</b> e leia o QR code abaixo.</li><li>Digite o código de 6 números que aparecer.</li></ol>
+      <div id="mQr" style="display:grid;place-items:center;background:#fff;padding:12px;border-radius:12px;margin-bottom:8px"></div>
+      <details style="font-size:12.5px;margin-bottom:12px"><summary style="cursor:pointer;color:var(--suave)">Está no celular? Toque para ver a chave e digitar no app</summary><div style="margin-top:6px;word-break:break-all;font-family:monospace;background:var(--fundo2,#f6f1ee);padding:8px;border-radius:8px">${esc(d.segredo.replace(/(.{4})/g, '$1 ').trim())}</div><a class="btn btn-g" style="margin-top:6px;width:100%" href="${esc(d.url)}">Abrir no app autenticador</a></details>
+      <form id="fMfa" class="grid"><div class="campo"><label>Código de 6 números</label><input name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required style="font-size:22px;letter-spacing:.3em;text-align:center"></div><div id="mErro" style="color:var(--erro);font-size:13px;min-height:18px"></div><button class="btn btn-p" style="height:44px">Ativar</button></form>`;
+    try { new QRCode($('#mQr'), { text: d.url, width: 180, height: 180 }); } catch (e) { $('#mQr').style.display = 'none'; const dt = $('#mCorpo details'); if (dt) dt.open = true; }
+    $('#fMfa').onsubmit = async (e) => {
+      e.preventDefault(); const b = $('#fMfa .btn-p'); b.disabled = true; $('#mErro').textContent = '';
+      try {
+        const r = await Nuvem.api('mfa.ativar', { codigo: $('#fMfa [name=codigo]').value.trim(), aparelho: idAparelho() });
+        $('#mCorpo').innerHTML = `<p class="info-t" style="margin-bottom:10px">Pronto! Guarde estes <b>códigos reserva</b> (tire um print ou anote). Cada um funciona uma vez, se você perder o celular.</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-family:monospace;font-size:15px;background:var(--fundo2,#f6f1ee);padding:12px;border-radius:10px;margin-bottom:10px">${r.reservas.map((c) => `<span>${esc(c)}</span>`).join('')}</div><button class="btn btn-g" id="mCop" style="width:100%;margin-bottom:8px">Copiar códigos</button><button class="btn btn-p" id="mOk" style="width:100%;height:44px">Já guardei, continuar</button>`;
+        $('#mCop').onclick = () => G.copiar(r.reservas.join('\n'));
+        $('#mOk').onclick = async () => { $('#mOk').disabled = true; await liberado(ok); };
+      } catch (x) { $('#mErro').textContent = x.message; b.disabled = false; }
+    };
+  }
   function registrarAparelho() {
-    let id = localStorage.getItem('luxvora_aparelho'); if (!id) { const a = new Uint8Array(12); crypto.getRandomValues(a); id = Array.from(a, (b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('luxvora_aparelho', id); }
+    const id = idAparelho();
     const ua = navigator.userAgent; const nav = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Navegador';
     const so = /iPhone|iPad/.test(ua) ? 'iPhone/iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'outro';
     Nuvem.api('acesso', { aparelho: id, desc: nav + ' · ' + so }).catch(() => {});
@@ -230,7 +277,7 @@
     const m = LX.config.marca;
     const nav = LX.MODULOS.filter((g) => !g.menuUsuario).map((g) => { const its = g.itens.filter(([id]) => G.pode(id) && G.telas[id]); if (!its.length) return ''; const aberto = menuEstado()[g.grupo] === true; return `<div class="grupo-b ${aberto ? 'aberto' : ''}" data-grupo="${esc(g.grupo)}"><button class="grupo">${g.grupo}<span class="n-g" style="display:none"></span>${G.ico('seta', 14)}</button><div class="grupo-itens"><div>` + its.map(([id, nome]) => `<a class="item" href="#/${id}" data-mod="${id}">${G.ico(id)}<span>${nome}</span><span class="n" data-badge="${id}" style="display:none"></span></a>`).join('') + '</div></div></div>'; }).join('');
     const adm = (LX.MODULOS.find((g) => g.menuUsuario) || { itens: [] }).itens.filter(([id]) => G.pode(id) && G.telas[id]);
-    $('#raiz').innerHTML = `<div class="app"><aside class="side" id="side"><div class="topo-s"><div class="lg">${LX.logoHTML('full', 'escuro')}</div><div class="loja">SISTEMA DE GESTÃO</div></div><nav>${nav}</nav><div class="rod">v${LX.VERSAO} · ${NV() ? 'nuvem segura' : 'modo local'}</div></aside>
+    $('#raiz').innerHTML = `<div class="app"><aside class="side" id="side"><div class="topo-s"><div class="lg">${LX.logoHTML('full', 'escuro')}</div><div class="loja">SISTEMA DE GESTÃO</div></div><nav>${nav}</nav><div class="rod">${NV() ? '<span id="aoVivo" class="ao-vivo" title="Os dados atualizam sozinhos em todos os aparelhos"><i></i>ao vivo</span> · ' : ''}v${LX.VERSAO} · ${NV() ? 'nuvem segura' : 'modo local'}</div></aside>
       <div class="principal"><header class="barra"><button class="icbtn menu-mob-btn" onclick="G.$('#side').classList.toggle('on')">${G.ico('menu')}</button><div><div class="migalha" id="migalha"></div><h1 id="tituloTela"></h1></div>
         <div class="dir"><a class="icbtn" href="index.html" target="_blank" title="Abrir vitrine">${G.ico('loja')}</a><button class="icbtn" id="bNotif" title="Avisos">${G.ico('sino')}<span class="n" id="nNotif" style="display:none"></span></button>
         <button class="usuario-btn" id="bUser">${G.av(usuario.nome)}<span class="nm"><b>${esc(usuario.nome.split(' ')[0])}</b><small>${esc((LX.PAPEIS[usuario.papel] || {}).nome || usuario.papel)}</small></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button></div>
@@ -243,7 +290,7 @@
     $('#bNotif').onclick = (e) => { e.stopPropagation(); $('#menuU').classList.remove('on'); renderNotif(); $('#notif').classList.toggle('on'); };
     $$('.grupo-b > .grupo').forEach((b) => b.onclick = () => { const g = b.parentElement; g.classList.toggle('aberto'); const st = menuEstado(); st[g.dataset.grupo] = g.classList.contains('aberto'); localStorage.setItem('luxvora_menu', JSON.stringify(st)); });
     $$('.menu-u a').forEach((a) => a.addEventListener('click', () => $('#menuU').classList.remove('on')));
-    document.onclick = (e) => { if (!e.target.closest('#menuU,#notif')) { $('#menuU') && $('#menuU').classList.remove('on'); $('#notif') && $('#notif').classList.remove('on'); } };
+    document.onclick = (e) => { if ($('#side') && $('#side').classList.contains('on') && !e.target.closest('#side,.menu-mob-btn')) $('#side').classList.remove('on'); if (!e.target.closest('#menuU,#notif')) { $('#menuU') && $('#menuU').classList.remove('on'); $('#notif') && $('#notif').classList.remove('on'); } };
     LX.aplicarMarca(); rota(); badges();
   }
   function menuEstado() { try { return JSON.parse(localStorage.getItem('luxvora_menu') || '{}'); } catch (e) { return {}; } }
@@ -254,7 +301,9 @@
     G.meus(LX.db.agenda).filter((e) => e.status === 'solicitado' || (e.status === 'agendado' && !e.vendedoraId)).forEach((e) => a.push({ ic: '📅', t: e.status === 'solicitado' ? 'Visita solicitada — definir horário' : 'Visita sem consultora definida', s: e.cliente + ' · ' + LX.dataBR(e.data) + ' ' + e.hora, ir: '#/agenda' }));
     if (G.pode('estoque')) LX.produtosAtivos().filter((p) => (p.estoque || 0) <= (p.estoqueMinimo ?? LX.config.regras.estoqueMinimo)).slice(0, 8).forEach((p) => a.push({ ic: '📦', t: 'Estoque baixo: ' + p.nome, s: 'Saldo ' + (p.estoque || 0), ir: '#/estoque' }));
     if (G.pode('financeiro')) LX.db.lancamentos.filter((l) => l.status === 'pendente' && (l.vencimento || l.data) <= LX.addDias(LX.hojeISO(), 3)).forEach((l) => a.push({ ic: l.tipo === 'despesa' ? '💸' : '💰', t: (l.tipo === 'despesa' ? 'Conta a pagar: ' : 'A receber: ') + l.descricao, s: brl(l.valor) + ' · vence ' + LX.dataBR(l.vencimento || l.data), ir: '#/financeiro' }));
-    if (usuario.papel === 'dona') (LX.db.alertas || []).filter((x) => !x.lido).forEach((x) => a.push({ ic: '🔐', t: `${x.usuario} entrou de um aparelho novo`, s: (x.desc || '') + ' · ' + LX.dataHoraBR(x.ts), ir: '#/usuarios', alerta: x.id }));
+    if (usuario.papel === 'dona') (LX.db.alertas || []).filter((x) => !x.lido).forEach((x) => a.push(x.tipo === 'conciliacao' ? { ic: '🔄', t: 'Conciliação Mercado Pago', s: (x.desc || '') + ' · ' + LX.dataHoraBR(x.ts), ir: '#/caixa', alerta: x.id } : { ic: '🔐', t: `${x.usuario} entrou de um aparelho novo`, s: (x.desc || '') + ' · ' + LX.dataHoraBR(x.ts), ir: '#/usuarios', alerta: x.id }));
+    if (G.pode('avaliacoes')) { const n = (LX.db.avaliacoes || []).filter((v) => v.status === 'pendente').length; if (n) a.push({ ic: '⭐', t: `${n} avaliação(ões) de cliente para aprovar`, s: 'Aparecem na vitrine depois que você aprova', ir: '#/avaliacoes' }); }
+    if ((G.pode('caixa')) && new Date().getHours() >= 18 && !(LX.db.fechamentos || []).some((f) => f.data === LX.hojeISO()) && LX.db.pedidos.some((p) => p.pagamento.status === 'aprovado' && LX.hojeISO(new Date(p.pagamento.pagoEm || p.criadoEm)) === LX.hojeISO())) a.push({ ic: '🧮', t: 'Caixa de hoje ainda não foi fechado', s: 'Confira o dinheiro e feche o dia', ir: '#/caixa' });
     const esperando = {}; (LX.db.avisos || []).filter((v) => v.status === 'aguardando').forEach((v) => { const p = LX.achar('produtos', v.produtoId); if (p && p.estoque > 0) esperando[p.id] = (esperando[p.id] || 0) + 1; });
     Object.entries(esperando).forEach(([id, n]) => { const p = LX.achar('produtos', id); a.push({ ic: '💌', t: `${n} cliente(s) esperando "${p.nome}" — já chegou!`, s: 'Avise pelo WhatsApp na Central de Ações', ir: '#/acoes' }); });
     if (G.pode('compras')) LX.db.lancamentos.filter((l) => l.aDefinir && l.status !== 'pago').forEach((l) => a.push({ ic: '🧾', t: 'Defina como foi paga: ' + l.descricao.replace(' · pagamento a definir', ''), s: brl(l.valor), ir: '#/compras?id=' + l.compraId }));
@@ -293,7 +342,15 @@
   G.recarregar = () => { const y = scrollY; rota(); scrollTo(0, y); };
   G.ir = (h) => { if (location.hash === h) G.recarregar(); else location.hash = h; };
   addEventListener('hashchange', rota);
-  LX.aoMudar((externo) => { badges(); if (externo && usuario && !$('#camada').classList.contains('on')) { const u = LX.achar('usuarios', usuario.id); if (!u || !u.ativo) return G.sair(); usuario = u; G.recarregar(); } });
+  /* ---------- atualização automática: dados chegam ao vivo; a tela redesenha sem atrapalhar quem está digitando ---------- */
+  let pendente = false;
+  const ocupado = () => { if ($('#camada') && $('#camada').classList.contains('on')) return true; if ($('#gaveta') && $('#gaveta').classList.contains('on')) return true; const a = document.activeElement; return !!(a && a.closest && a.closest('#conteudo') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); };
+  function atualizarTela() { if (!usuario || !$('#conteudo')) return; if (ocupado()) { pendente = true; return; } pendente = false; G.recarregar(); const v = $('#aoVivo'); if (v) { v.classList.add('pisca'); setTimeout(() => v.classList.remove('pisca'), 900); } }
+  G.aplicarPendente = () => { if (pendente) setTimeout(atualizarTela, 60); };
+  LX.aoMudar((externo) => { badges(); if (externo && usuario) { const u = LX.achar('usuarios', usuario.id); if (!u || !u.ativo) return G.sair(); usuario = u; atualizarTela(); } });
+  document.addEventListener('focusout', () => setTimeout(() => { if (pendente && !ocupado()) atualizarTela(); }, 250));
+  setInterval(() => { if (!usuario || document.hidden) return; const exp = LX.expirarPendentes && LX.expirarPendentes(); badges(); if (exp || ['dashboard', 'caixa', 'entregas', 'agenda', 'pedidos'].includes(telaAtual)) atualizarTela(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden || !usuario) return; if (NV() && Nuvem.usuarioAtual()) Nuvem.usuarioAtual().getIdToken().catch(() => {}); badges(); atualizarTela(); });
   ['click', 'keydown', 'mousemove'].forEach((ev) => addEventListener(ev, () => (ultimoUso = Date.now()), { passive: true }));
   setInterval(() => { if (usuario && Date.now() - ultimoUso > 30 * 60000) { G.sair(); telaLogin('Sessão encerrada por inatividade (30 min).'); } }, 30000);
 
@@ -312,6 +369,9 @@
       botoes: [{ txt: 'Alterar senha', fn: () => setTimeout(() => G.trocarSenha(), 50) }, { txt: 'Fechar' }, { txt: 'Salvar', cls: 'btn-p', fn: async (j) => { const f = G.lerForm(j); if (f.nome.length < 3) throw new Error('Nome muito curto'); if (NV()) { await Nuvem.api('perfil', f); Object.assign(usuario, f); } else usuario = LX.atualizar('usuarios', u.id, f); montar(); G.toast('Perfil atualizado'); } }] });
   };
 
+  /* tabelas viram cartões no celular: cada célula ganha o nome da coluna */
+  function rotularTabelas() { $$('table.tbl').forEach((t) => { const hs = $$('thead th', t).map((th) => th.textContent.trim()); if (!hs.length) return; t.classList.add('cartoes'); $$('tbody tr', t).forEach((tr) => { let i = 0; [...tr.children].forEach((td) => { if (!td.hasAttribute('data-r')) td.setAttribute('data-r', td.colSpan > 1 ? '' : (hs[i] || '')); i += td.colSpan || 1; }); }); }); }
+  let rotT = 0; new MutationObserver(() => { cancelAnimationFrame(rotT); rotT = requestAnimationFrame(rotularTabelas); }).observe(document.body, { childList: true, subtree: true });
   G.iniciar = function () {
     LX.aplicarMarca();
     if (NV()) { const off = Nuvem.aoAutenticar((fu) => { off(); if (fu) entrarNuvem().catch((e) => { console.error(e); telaLogin('Não foi possível carregar os dados. Tente novamente.'); }); else telaLogin(); }); return; }

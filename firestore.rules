@@ -12,7 +12,9 @@ service cloud.firestore {
 
     function logado() { return request.auth != null; }
     function eu() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data; }
-    function equipe() { return logado() && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid)) && eu().ativo == true; }
+    // verificação em duas etapas: quem tem 'mfa' ativo só acessa com a sessão confirmada pelo código (vale 1 semana por aparelho)
+    function mfaOk() { return eu().get('mfa', false) != true || request.auth.token.get('auth_time', 0) in request.auth.token.get('mfaSessoes', []); }
+    function equipe() { return logado() && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid)) && eu().ativo == true && mfaOk(); }
     function dona() { return equipe() && eu().papel == 'dona'; }
     function pode(m) { return equipe() && (eu().papel == 'dona' || m in eu().mods); }
     function financeiro() { return pode('financeiro') || pode('dre') || pode('comissoes'); }
@@ -52,6 +54,10 @@ service cloud.firestore {
     match /compras/{id}      { allow read, create, update, delete: if pode('compras'); }
     match /avisos/{id}       { allow read, update, delete: if equipe(); allow create: if false; }   // a cliente cria pelo servidor
     match /alertas/{id}      { allow read, update, delete: if dona(); allow create: if false; }     // só o servidor gera
+    match /avaliacoes/{id}   { allow read: if equipe(); allow update, delete: if pode('avaliacoes'); allow create: if false; }   // cliente envia pelo servidor
+    match /depoimentos/{id}  { allow read: if true; allow write: if pode('avaliacoes'); }   // avaliações aprovadas (vitrine)
+    match /fechamentos/{id}  { allow read, create, update: if pode('caixa') || pode('financeiro'); allow delete: if dona(); }
+    match /segredos/{id}     { allow read, write: if false; }   // códigos da verificação em duas etapas: só o servidor
     match /auditoria/{id}    { allow read: if pode('auditoria'); allow create: if equipe(); allow update, delete: if false; }
 
     // qualquer outra coisa: bloqueado

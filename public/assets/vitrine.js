@@ -252,15 +252,15 @@
     }
   }
   /* cartão: formulário seguro do Mercado Pago (o número do cartão nunca passa pelo nosso servidor) */
-  async function montarCartao(total) {
+  async function montarCartao(total, aoEnviar, mail) {
     const el = $('#mpCard'); if (!el) return;
     try {
       if (window._brickCartao) { try { await window._brickCartao.unmount(); } catch (e) { /* */ } }
       const mpI = window._mpInst || (window._mpInst = new MercadoPago(Nuvem.mpPublicKey, { locale: 'pt-BR' }));
       window._brickCartao = await mpI.bricks().create('cardPayment', 'mpCard', {
-        initialization: { amount: total, payer: { email: (ck.dados && ck.dados.email) || '' } },
+        initialization: { amount: total, payer: { email: mail || (ck && ck.dados && ck.dados.email) || '' } },
         customization: { paymentMethods: { maxInstallments: cfg().pagamento.parcelasMax, minInstallments: 1 }, visual: { style: { theme: 'default' } } },
-        callbacks: { onReady() {}, onError(e) { console.error('Mercado Pago', e); }, onSubmit: (formData) => finalizar(formData) }
+        callbacks: { onReady() {}, onError(e) { console.error('Mercado Pago', e); }, onSubmit: (formData) => (aoEnviar || finalizar)(formData) }
       });
     } catch (e) { console.error(e); el.innerHTML = '<p class="erro">Não foi possível carregar o pagamento com cartão agora. Tente o Pix.</p>'; }
   }
@@ -397,6 +397,7 @@
             <button class="coracao ${desejos.includes(p.id) ? 'on' : ''}" style="position:static;border:1px solid var(--linha);width:52px;height:52px" id="pDes">${ICO_CORACAO}</button></div>
           ${esg ? `<button class="btn btn-linha btn-sm" id="pAvise">Avise-me quando chegar</button>` : `<small style="color:var(--suave)">${p.estoque <= 2 ? '✦ Últimas ' + p.estoque + ' unidades' : 'Em estoque'}</small>`}
           <div class="garantias"><div>📜 Certificado digital de autenticidade</div><div>🛡️ Garantia de ${cfg().regras.garantiaDias} dias</div><div>🚗 Retirada ou consultora em casa em ${esc(cfg().marca.cidade)}</div></div>
+          ${deposDe(p.id).length ? `<div class="depo-prod"><b style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--suave)">Quem comprou conta ${estrelasHTML(Math.round(mediaDe(p.id)))} <small>(${deposDe(p.id).length})</small></b>${deposDe(p.id).slice(0, 3).map(depoHTML).join('')}</div>` : ''}
         </div></div>`);
       $$('[data-f]', c).forEach((im) => im.onclick = () => { $('#fotoPrinc', c).src = fotos[im.dataset.f]; $$('[data-f]', c).forEach((x) => x.classList.remove('on')); im.classList.add('on'); });
       $$('[data-t]', c).forEach((b) => b.onclick = () => { tam = b.dataset.t; $$('[data-t]', c).forEach((x) => x.classList.toggle('on', x === b)); });
@@ -609,7 +610,23 @@
       const dig = bolha('<i></i><i></i><i></i>'); dig.classList.add('dig');
       setTimeout(() => { dig.remove(); bolha(txt); registrar('vora', txt.replace(/<[^>]+>/g, '')); if (prods) cartoes(prods); sugestoes(sugs); }, atraso);
     }
-    function usuario(txt) { bolha(esc(txt), 'u'); registrar('cliente', txt); setTimeout(() => pensar(txt), 120); }
+    function usuario(txt) { bolha(esc(txt), 'u'); registrar('cliente', txt); setTimeout(() => (usarIA() ? pensarIA(txt) : pensar(txt)), 120); }
+    // Vora com IA (GPT pela Netlify). Se a IA falhar, cai nas respostas prontas.
+    const usarIA = () => NV() && window.Nuvem && Nuvem.ia && !(cfg().ia && cfg().ia.vora === false) && !(fluxo && fluxo.tipo === 'lead');
+    async function pensarIA(t) {
+      const dig = bolha('<i></i><i></i><i></i>'); dig.classList.add('dig');
+      try {
+        const r = await Nuvem.ia('vora', { mensagens: (conversa && conversa.mensagens) || [{ de: 'cliente', txt: t }] });
+        dig.remove(); const txt = esc(r.resposta).replace(/\n/g, '<br>'); bolha(txt); registrar('vora', r.resposta); intencao('ia');
+        const ps = (r.produtos || []).map((id) => LX.achar('produtos', id)).filter((p) => p && p.estoque > 0); if (ps.length) cartoes(ps);
+        const m = cfg().marca; const bt = [];
+        if ((r.acoes || []).includes('medir_aro')) bt.push(['💍 Medir meu aro', () => UI.medidor()]);
+        if ((r.acoes || []).includes('agendar')) bt.push(['📅 Agendar visita', () => UI.agendar()]);
+        if ((r.acoes || []).includes('colecao')) bt.push(['✨ Ver a coleção', () => { window.Vora.fechar(); const c = document.getElementById('colecao'); if (c) c.scrollIntoView({ behavior: 'smooth' }); }]);
+        if ((r.acoes || []).includes('whatsapp') && m.whatsapp) bt.push(['💬 Falar no WhatsApp', () => window.open(LX.waLink(m.whatsapp, 'Olá! Vim pela Vora no site da ' + m.nome + ' ✨'), '_blank', 'noopener')]);
+        if (bt.length) { const d = document.createElement('div'); d.className = 'sugs'; bt.forEach(([n, f]) => { const b = document.createElement('button'); b.textContent = n; b.onclick = f; d.appendChild(b); }); box().appendChild(d); rolar(); }
+      } catch (e) { dig.remove(); pensar(t); }
+    }
 
     const MENU = ['🎁 Quero um presente', '✨ Procurando para mim', '💍 Como medir meu aro?', '💳 Formas de pagamento', '🚗 Retirada e visita', '🤍 Cuidados com a prata'];
     const temProdutos = () => LX.produtosAtivos().some((p) => p.estoque > 0);
@@ -720,11 +737,95 @@
     };
   })();
 
+
+  /* ---------- avaliações (depoimentos aprovados) ---------- */
+  const estrelasHTML = (n) => `<span class="estr">${'★'.repeat(n)}<i>${'★'.repeat(5 - n)}</i></span>`;
+  const depos = () => (LX.db.depoimentos || []);
+  const deposDe = (id) => depos().filter((d) => (d.produtoIds || []).includes(id));
+  const mediaDe = (id) => { const l = deposDe(id); return l.length ? l.reduce((s, d) => s + d.nota, 0) / l.length : 0; };
+  const depoHTML = (d) => `<div class="depo">${d.foto ? `<img src="${esc(d.foto)}" alt="Foto de ${esc(d.nome)}" loading="lazy" onclick="UI.fotoDepo('${esc(d.foto)}')">` : ''}<div>${estrelasHTML(d.nota)}<p>${esc(d.texto || '')}</p><small>${esc(d.nome)}${d.produtos && d.produtos.length ? ' · ' + esc(d.produtos.slice(0, 2).join(', ')) : ''}</small></div></div>`;
+  function renderDepos() {
+    const sec = $('#secDepos'); if (!sec) return; const l = depos().filter((d) => d.nota >= 4);
+    sec.style.display = l.length ? '' : 'none'; if (!l.length) return;
+    const m = depos().reduce((s, d) => s + d.nota, 0) / depos().length;
+    $('#deposMedia').innerHTML = `${estrelasHTML(Math.round(m))} <b>${m.toFixed(1).replace('.', ',')}</b> · ${depos().length} ${depos().length > 1 ? 'avaliações' : 'avaliação'} de clientes`;
+    $('#depos').innerHTML = l.slice(0, 12).map(depoHTML).join('');
+  }
+  UI.fotoDepo = (src) => modal(`<img src="${esc(src)}" alt="" style="width:100%;border-radius:14px;display:block">`, 'm');
+
+  /* ---------- link de pagamento enviado pelo WhatsApp ---------- */
+  UI.pagarLink = async function (id, t) {
+    const c = modal('<div class="ck"><p class="sub">Carregando seu pedido…</p></div>', 'm');
+    let d; try { d = await Nuvem.api('link.ver', { id, t }); } catch (e) { c.innerHTML = `<button class="fechar abs" onclick="UI.fecharTudo()">${ICO_FECHAR}</button><div class="ck"><h3>Link indisponível</h3><p class="sub">${esc(e.message)}</p>${cfg().marca.whatsapp ? `<a class="btn btn-rose" target="_blank" rel="noopener" href="${LX.waLink(cfg().marca.whatsapp, 'Oi! Meu link de pagamento não abriu, pode me mandar outro?')}">Falar com a loja</a>` : ''}</div>`; return; }
+    if (d.pago) return sucesso(d.pedido);
+    const p = d.pedido; let met = cfg().pagamento.pix !== false ? 'pix' : 'credito';
+    const desenhar = () => {
+      const maxP = Math.max(1, Math.min(d.parcelas.max, Math.floor(p.total / Math.max(1, d.parcelas.minima)) || 1));
+      c.innerHTML = `<button class="fechar abs" onclick="UI.fecharTudo()">${ICO_FECHAR}</button><div class="ck"><h3>Olá${d.cliente ? ', ' + esc(d.cliente) : ''}! ✨</h3><p class="sub">Pagamento da sua compra na ${esc(d.loja)} · pedido #${p.numero}</p>
+        <div class="resumo">${p.itens.map((i) => `<div class="linha-t"><span>${i.qtd}× ${esc(i.nome)}${i.tamanho ? ' (aro ' + esc(i.tamanho) + ')' : ''}</span><span>${brl(i.preco * i.qtd)}</span></div>`).join('')}${p.desconto ? `<div class="linha-t" style="color:#2e7d4f"><span>Desconto</span><span>− ${brl(p.desconto)}</span></div>` : ''}<div class="linha-t total"><span>Total</span><span>${brl(p.total)}</span></div></div>
+        <div class="opcoes">${cfg().pagamento.pix !== false ? `<button class="opcao ${met === 'pix' ? 'on' : ''}" data-lm="pix"><span class="ic">◆</span><span><b>Pix</b><small>Aprovação na hora</small></span></button>` : ''}${cfg().pagamento.cartao !== false ? `<button class="opcao ${met === 'credito' ? 'on' : ''}" data-lm="credito"><span class="ic">▭</span><span><b>Cartão de crédito</b><small>Até ${maxP}x · ${d.parcelas.semJuros}x sem juros</small></span></button>` : ''}</div>
+        ${met === 'credito' && cartaoMP() ? '<div id="mpCard" style="margin-top:14px;min-height:120px"></div>' : ''}
+        ${met === 'credito' && !cartaoMP() ? '<div class="nota-teste" style="margin-top:12px"><b>Modo teste.</b> Com o Mercado Pago ligado, aqui aparece o formulário seguro do cartão.</div>' : ''}
+        <div class="erro" id="lkErro"></div>${met === 'pix' || !cartaoMP() ? `<button class="btn btn-rose" id="lkPagar" style="width:100%;margin-top:12px">${met === 'pix' ? 'Gerar Pix' : 'Pagar ' + brl(p.total)}</button>` : ''}
+        <p style="font-size:12px;color:var(--suave);margin-top:10px;text-align:center">🔒 Pagamento processado pelo Mercado Pago. Seus dados de cartão não ficam com a loja.</p></div>`;
+      $$('[data-lm]', c).forEach((b) => b.onclick = () => { met = b.dataset.lm; desenhar(); });
+      const pagar = async (cartao) => {
+        const b = $('#lkPagar'); if (b) { b.disabled = true; b.textContent = 'Processando…'; } $('#lkErro').textContent = '';
+        try {
+          const r = await Nuvem.api('link.pagar', { id, t, metodo: met, cartao: cartao || null, email: d.email });
+          if (r.cartao === 'aprovado') return sucesso(r.pedido);
+          if (r.modo === 'teste') return met === 'credito' ? UI.simularPix(r.pedido.id) : telaPix(r.pedido, null);
+          if (r.pix) return telaPix(r.pedido, r.pix);
+          if (r.cartao === 'analise') return sucesso(r.pedido, 'Seu pagamento está em análise pelo Mercado Pago. Avisaremos assim que for aprovado.');
+          sucesso(r.pedido);
+        } catch (e) { $('#lkErro').textContent = e.message; if (b) { b.disabled = false; b.textContent = 'Tentar novamente'; } }
+      };
+      if ($('#lkPagar')) $('#lkPagar').onclick = () => pagar(null);
+      if (met === 'credito' && cartaoMP()) montarCartao(p.total, (fd) => pagar(fd), d.email);
+    };
+    desenhar();
+  };
+
+  /* ---------- avaliação da compra (link enviado pela loja) ---------- */
+  function comprimir(arquivo, max = 1400) {
+    return new Promise((ok, falha) => {
+      if (!/^image\//.test(arquivo.type)) return falha(new Error('Escolha uma foto.'));
+      const img = new Image(); const url = URL.createObjectURL(arquivo);
+      img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)); const cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url); ok(cv.toDataURL('image/jpeg', 0.82)); };
+      img.onerror = () => falha(new Error('Não consegui ler esta foto. Tente outra.')); img.src = url;
+    });
+  }
+  UI.avaliar = async function (id, t) {
+    const c = modal('<div class="ck"><p class="sub">Carregando…</p></div>', 'm');
+    let d; try { d = await Nuvem.api('avaliacao.ver', { id, t }); } catch (e) { c.innerHTML = `<button class="fechar abs" onclick="UI.fecharTudo()">${ICO_FECHAR}</button><div class="ck"><h3>Link indisponível</h3><p class="sub">${esc(e.message)}</p></div>`; return; }
+    if (d.enviada) { c.innerHTML = `<button class="fechar abs" onclick="UI.fecharTudo()">${ICO_FECHAR}</button><div class="sucesso"><h3 class="serif" style="font-size:34px;font-weight:400">Obrigada! 🤍</h3><p style="color:var(--suave)">Sua avaliação já foi recebida.</p></div>`; return; }
+    let nota = 0; let foto = '';
+    c.innerHTML = `<button class="fechar abs" onclick="UI.fecharTudo()">${ICO_FECHAR}</button><div class="ck"><h3>Como foi sua experiência${d.cliente ? ', ' + esc(d.cliente) : ''}?</h3><p class="sub">${esc(d.itens.map((i) => i.nome).join(', '))}</p>
+      <div class="estrelas-in" id="avEst">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-n="${n}" aria-label="${n} estrela${n > 1 ? 's' : ''}">★</button>`).join('')}</div>
+      <div class="campo"><label>Conte o que achou <small>(opcional)</small></label><textarea id="avTxt" rows="4" maxlength="600" placeholder="A peça, o atendimento, a embalagem…"></textarea></div>
+      <div class="campo"><label>Foto usando a peça <small>(opcional — fotos reais inspiram outras clientes)</small></label><label class="foto-in" id="avFotoL"><input type="file" accept="image/*" id="avFoto" hidden><span id="avFotoT">📸 Escolher foto</span></label></div>
+      <label class="check" style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin:6px 0"><input type="checkbox" id="avAnon"> Publicar sem o meu nome</label>
+      <div class="erro" id="avErro"></div><button class="btn btn-rose" id="avEnviar" style="width:100%">Enviar avaliação</button>
+      <p style="font-size:12px;color:var(--suave);margin-top:8px;text-align:center">A loja revisa antes de publicar. Mostramos só o primeiro nome e a inicial do sobrenome.</p></div>`;
+    const pintar = () => $$('#avEst button').forEach((b) => b.classList.toggle('on', Number(b.dataset.n) <= nota));
+    $$('#avEst button').forEach((b) => b.onclick = () => { nota = Number(b.dataset.n); pintar(); $('#avErro').textContent = ''; });
+    const escolher = async (e) => { const f = e.target.files[0]; if (!f) return; try { foto = await comprimir(f); $('#avFotoL').innerHTML = `<img src="${foto}" alt="" style="max-height:160px;border-radius:10px"><small style="display:block;margin-top:4px">Toque para trocar</small><input type="file" accept="image/*" id="avFoto" hidden>`; $('#avFoto').onchange = escolher; } catch (x) { $('#avErro').textContent = x.message; } };
+    $('#avFoto').onchange = escolher;
+    $('#avEnviar').onclick = async () => {
+      if (!nota) return ($('#avErro').textContent = 'Toque nas estrelas para dar sua nota.');
+      const b = $('#avEnviar'); b.disabled = true; b.textContent = 'Enviando…';
+      try { await Nuvem.api('avaliacao.enviar', { id, t, nota, texto: $('#avTxt').value.trim(), foto, anonimo: $('#avAnon').checked }); c.innerHTML = `<button class="fechar abs" onclick="UI.fecharTudo()">${ICO_FECHAR}</button><div class="sucesso"><div class="ok"><svg width="40" height="40" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 20l7 7 14-15"/></svg></div><h3 class="serif" style="font-size:36px;font-weight:400">Obrigada! 🤍</h3><p style="color:var(--suave);margin-top:8px">Sua avaliação foi enviada. Ela ajuda muito a nossa loja.</p></div>`; confete(); }
+      catch (e) { $('#avErro').textContent = e.message; b.disabled = false; b.textContent = 'Enviar avaliação'; }
+    };
+  };
+
   /* ---------- inicialização ---------- */
-  function renderTudo() { LX.aplicarMarca(); textos(); renderCats(); renderGrade(); contadores(); }
+  function renderTudo() { LX.aplicarMarca(); textos(); renderCats(); renderGrade(); contadores(); renderDepos(); }
   function rotas() {
     const q = new URLSearchParams(location.search);
-    if (q.get('cert')) UI.verCertificado(q.get('cert'));
+    if (q.get('pagar') && q.get('t') && NV()) UI.pagarLink(q.get('pagar'), q.get('t'));
+    else if (q.get('avaliar') && q.get('t') && NV()) UI.avaliar(q.get('avaliar'), q.get('t'));
+    else if (q.get('cert')) UI.verCertificado(q.get('cert'));
     else if (q.get('p')) UI.produto(q.get('p'));
     else if (q.get('pedido')) UI.acompanhar(q.get('pedido'));
     if (q.get('lista')) {

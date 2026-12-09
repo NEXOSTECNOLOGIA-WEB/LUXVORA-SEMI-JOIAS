@@ -350,6 +350,9 @@ input[type=range]{width:100%;accent-color:var(--acento)}
 .menu-mob{position:fixed;inset:0;z-index:130;background:var(--escura);color:#fff;padding:90px 30px;display:flex;flex-direction:column;gap:22px;transform:translateY(-100%);transition:.45s}
 .menu-mob.on{transform:none}
 .menu-mob a,.menu-mob button{font-family:var(--serif);font-size:32px;text-decoration:none;text-align:left}
+@media (min-width:600px) and (max-width:980px){.prod-modal{grid-template-columns:1fr 1.1fr!important}.prod-info{padding:24px 22px!important}.prod-info h2{font-size:30px}}
+@media (max-width:599px){.prod-modal .galeria .principal{max-height:48vh;object-fit:cover;width:100%}}
+@media (hover:none){.btn,.opcao,.tamanhos button,.dia,.horas button{min-height:44px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* conta da cliente */
@@ -359,6 +362,14 @@ input[type=range]{width:100%;accent-color:var(--acento)}
 .quem{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--clara);border-radius:12px;padding:10px 14px;font-size:13px;margin-bottom:14px}
 .ped-c{border:1px solid var(--linha);border-radius:14px;padding:12px 14px;margin-bottom:10px}.ped-c small{color:var(--suave);font-size:12.5px}.st-c{font-size:12px;letter-spacing:.06em;color:var(--acento)}
 .conta .check{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin-top:6px}
+.estr{color:#C9A227;letter-spacing:1px}.estr i{font-style:normal;color:#e4dcd6}
+.depos{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.depo{background:#fff;border:1px solid var(--linha);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.depo img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;cursor:zoom-in}
+.depo p{font-size:14px;line-height:1.55;margin:6px 0}.depo small{color:var(--suave);font-size:12.5px}
+.depo-prod{border-top:1px solid var(--linha);padding-top:14px;display:grid;gap:10px}.depo-prod .depo{padding:12px;flex-direction:row;align-items:flex-start}.depo-prod .depo img{width:72px;height:72px;aspect-ratio:1;flex:none}
+.estrelas-in{display:flex;gap:6px;justify-content:center;margin:6px 0 14px}.estrelas-in button{font-size:38px;line-height:1;color:#e4dcd6;transition:.15s;min-width:44px;min-height:44px}.estrelas-in button.on{color:#C9A227;transform:scale(1.08)}
+.foto-in{display:block;border:1.5px dashed var(--linha);border-radius:14px;padding:16px;text-align:center;cursor:pointer;color:var(--suave)}
 </style>
 </head>
 <body>
@@ -455,6 +466,13 @@ input[type=range]{width:100%;accent-color:var(--acento)}
       </div>
       <div class="bolhas"><span>💍 Para a namorada</span><span>🌷 Para a mãe</span><span>✨ Aniversário</span><span>🤍 Para mim</span><span>🎓 Formatura</span><span>👯 Para a amiga</span><span>💐 Casamento</span></div>
     </div>
+  </div>
+</section>
+
+<section style="padding-top:0;display:none" id="secDepos">
+  <div class="container">
+    <div class="titulo revelar"><small>Avaliações</small><h2>Quem usa, <em>ama</em></h2><p id="deposMedia" style="margin-top:8px;color:var(--suave)"></p></div>
+    <div class="depos" id="depos"></div>
   </div>
 </section>
 
