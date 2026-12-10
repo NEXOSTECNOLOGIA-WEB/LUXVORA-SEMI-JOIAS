@@ -72,7 +72,7 @@ async function iniciarPagamento(ped, { metodo, parcelas, cartao, email: mail, no
       if (metodo === 'pix' && /without key enabled for QR|Financial Identity/i.test(e.mp || '')) {
         const al = { id: 'al_pixsemchave', ts: LX.agoraISO(), tipo: 'pix', usuario: 'Mercado Pago', desc: 'O Pix do site não funciona: a conta Mercado Pago está sem chave Pix cadastrada (app Mercado Pago → Pix → Minhas chaves).', lido: false };
         await fs.doc('alertas/' + al.id).set(al).catch(() => {});
-        throw falha('O Pix está temporariamente indisponível. Pague com cartão ou fale com a loja pelo WhatsApp.', 503);
+        throw falha('O Pix está temporariamente indisponível. Pague com cartão ou fale com a loja pelo WhatsApp.', 502);
       }
       throw falha(metodo === 'pix' ? 'Não foi possível gerar o Pix agora. Tente novamente em instantes.' : 'Não foi possível processar o cartão agora. Tente novamente ou use o Pix.', 502);
     }

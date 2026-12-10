@@ -159,10 +159,12 @@
     };
     tm = setTimeout(checar, 3000);
   };
-  G.cobrarTap = (pedidoId) => {
+  G.cobrarTap = (pedidoId, tipo) => {
     const p = LX.achar('pedidos', pedidoId); if (!p) return;
-    G.modal({ titulo: 'Cobrar por aproximação no celular', tam: 'p', html: `<div style="text-align:center"><div style="font-size:42px">📱</div><div class="total-g" style="margin:6px 0">${brl(p.total)}</div><p style="color:var(--suave);font-size:13px">Venda #${p.numero}</p></div>
-      <ol style="font-size:14px;line-height:1.7;padding-left:20px;margin:12px 0"><li>Abra o app <b>Mercado Pago</b> (conta da loja).</li><li>Toque em <b>Cobrar</b> → <b>Point Tap</b>.</li><li>Digite <b>${brl(p.total)}</b> e peça para a cliente aproximar o cartão ou o celular.</li><li>Depois de aprovado, toque em <b>Já recebi</b> aqui embaixo.</li></ol>
+    const maq = tipo === 'maquininha'; const met = LX.METODOS[p.pagamento.metodo] || 'crédito';
+    G.modal({ titulo: maq ? 'Cobrar na maquininha' : 'Cobrar por aproximação no celular', tam: 'p', html: `<div style="text-align:center"><div style="font-size:42px">${maq ? '💳' : '📱'}</div><div class="total-g" style="margin:6px 0">${brl(p.total)}</div><p style="color:var(--suave);font-size:13px">Venda #${p.numero} · ${esc(met)}</p></div>
+      ${maq ? `<ol style="font-size:14px;line-height:1.7;padding-left:20px;margin:12px 0"><li>Na <b>Point Smart</b>, toque em <b>Cobrar</b> (ou "Vender").</li><li>Digite <b>${brl(p.total)}</b> e escolha <b>${esc(met)}</b>${p.pagamento.metodo === 'credito' && p.pagamento.parcelas > 1 ? ` em <b>${p.pagamento.parcelas}x</b>` : ''}.</li><li>A cliente passa, insere ou aproxima o cartão${p.pagamento.metodo === 'pix' ? ' (ou lê o QR do Pix)' : ''}.</li><li>Quando aparecer <b>aprovado</b>, toque em <b>Já recebi</b> aqui embaixo.</li></ol>`
+      : `<ol style="font-size:14px;line-height:1.7;padding-left:20px;margin:12px 0"><li>Abra o app <b>Mercado Pago</b> (conta da loja).</li><li>Toque em <b>Cobrar</b> → <b>Point Tap</b>.</li><li>Digite <b>${brl(p.total)}</b> e peça para a cliente aproximar o cartão ou o celular.</li><li>Depois de aprovado, toque em <b>Já recebi</b> aqui embaixo.</li></ol>`}
       <p id="tpSt" style="font-size:13px;color:var(--suave)">O sistema procura o pagamento desse valor na conta Mercado Pago e aprova a venda com a taxa real.</p>`,
       botoes: [{ txt: 'Fechar', cls: 'btn-s' }, { txt: 'Já recebi — confirmar', cls: 'btn-ok', fn: () => { confirmarTap(pedidoId, 0); return false; } }] });
   };
