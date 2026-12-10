@@ -93,3 +93,7 @@ Registro.br → compra o domínio → Netlify → **Domain management → Add do
 - Regras do Firestore: o público só lê o catálogo (sem custo/fornecedor) e confere certificados.
 - Registro de auditoria que ninguém consegue apagar pelo sistema.
 - Cabeçalhos de segurança (HTTPS obrigatório, proteção contra clickjacking, CSP).
+
+## Versão 1.4.5 — e-mail de senha
+- Corrige o "Esqueci minha senha" quando o e-mail não tem conta: o servidor responde normalmente (sem erro 500) e não revela se a conta existe.
+- E-mail com a marca enviado pelo Resend (variável secreta `RESEND_API_KEY` na Netlify, só envio, só domínio luxvora.com.br).
