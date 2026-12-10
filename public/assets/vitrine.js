@@ -28,23 +28,24 @@
   const cfg = () => LX.config;
   const NV = () => !!(window.Nuvem && Nuvem.ativa);
   const cartaoMP = () => NV() && !!Nuvem.mpPublicKey && !!window.MercadoPago;
+  // a vitrine não promete "sem juros": isso depende de cada compra e é mostrado no pagamento
   const parcelaTxt = (preco) => {
     const p = cfg().pagamento; if (!p.cartao) return '';
-    let n = Math.min(p.parcelasSemJuros, Math.floor(preco / Math.max(1, p.parcelaMinima)));
+    const pc = cfg().parcelamento || {}; const n = Math.min(Number(pc.max) || 12, Math.floor(preco / Math.max(1, Number(pc.parcelaMinima) || p.parcelaMinima || 40)));
     if (n < 2) return 'ou no Pix';
-    return `ou ${n}x de ${brl(preco / n)} sem juros`;
+    return `ou em até ${n}x no cartão`;
   };
 
   /* ---------- textos dinâmicos ---------- */
   function textos() {
     const m = cfg().marca;
-    const frases = [cfg().vitrine.aviso, 'Retirada em ' + (m.cidade || 'Sinop'), 'Consultora em casa', 'Pix com aprovação na hora', `Cartão em até ${cfg().pagamento.parcelasSemJuros}x sem juros`, `Garantia de ${cfg().regras.garantiaDias} dias`];
+    const frases = [cfg().vitrine.aviso, 'Retirada em ' + (m.cidade || 'Sinop'), 'Consultora em casa', 'Pix com aprovação na hora', `Cartão em até ${(cfg().parcelamento || {}).max || 12}x`, `Garantia de ${cfg().regras.garantiaDias} dias`];
     const f = frases.map((t) => `<span>${esc(t)}</span>`).join('');
     $('#avisoFaixa').innerHTML = f + f;
     const fita = ['Prata 925 legítima', 'Certificado de autenticidade', 'Feita para durar', 'Brilho diário', 'Presentes inesquecíveis'].map((t) => `<span>${t}</span>`).join('');
     $('#fitaFaixa').innerHTML = fita + fita + fita;
     $('#colecaoNome').textContent = cfg().vitrine.colecaoDestaque || 'Coleção';
-    $('#expPag').textContent = `Pix com aprovação na hora ou cartão em até ${cfg().pagamento.parcelasSemJuros}x sem juros, com pagamento 100% seguro pelo Mercado Pago.`;
+    $('#expPag').textContent = `Pix com aprovação na hora ou cartão em até ${(cfg().parcelamento || {}).max || 12}x — as parcelas sem juros de cada compra aparecem no pagamento. 100% seguro pelo Mercado Pago.`;
     const wa = m.whatsapp ? LX.waLink(m.whatsapp, 'Olá! Vim pelo site da ' + m.nome + ' ✨') : '#';
     $('#waFlut').href = wa; $('#rodWa').href = wa; $('#waFlut').style.display = m.whatsapp ? '' : 'none';
     $('#rodInsta').href = m.instagram ? 'https://instagram.com/' + m.instagram.replace('@', '') : '#';
@@ -56,7 +57,7 @@
       ['A prata escurece? Como cuidar?', 'A prata pode escurecer com o tempo pelo contato com suor, perfume, cremes e cloro — é uma reação natural e reversível. Guarde as peças separadas e secas, evite piscina e produtos químicos, e limpe com flanela própria para prata. Se precisar, nossa equipe orienta a limpeza.'],
       ['Como descubro o tamanho do meu anel?', 'Use o nosso medidor de aro: você calibra a tela com um cartão e coloca um anel seu sobre o círculo. Em segundos aparece o número do aro.'],
       ['Como recebo meu pedido?', `Por enquanto atendemos ${m.cidade || 'Sinop'}: você pode retirar no horário agendado ou receber uma consultora em casa, que leva o seu pedido até você.`],
-      ['Quais as formas de pagamento?', `Pix com aprovação imediata ou cartão de crédito em até ${cfg().pagamento.parcelasSemJuros}x sem juros (parcelas acima disso com juros da operadora). Tudo processado pelo Mercado Pago — os dados do seu cartão não ficam salvos com a gente.`],
+      ['Quais as formas de pagamento?', `Pix com aprovação imediata ou cartão de crédito em até ${(cfg().parcelamento || {}).max || 12}x. Na hora de pagar você vê em quantas vezes sai sem juros naquela compra (depende do valor) e o valor exato das parcelas com juros. Tudo processado pelo Mercado Pago — os dados do seu cartão não ficam salvos com a gente.`],
       ['As peças têm garantia?', `Sim. Garantia de ${cfg().regras.garantiaDias} dias contra defeitos de fabricação, registrada no certificado digital da sua peça.`]
     ];
     $('#faq').innerHTML = faq.map(([q, r]) => `<details><summary>${q}</summary><p>${r}</p></details>`).join('');
@@ -193,28 +194,37 @@
       <div class="erro" id="ckErro"></div><div style="display:flex;justify-content:space-between;margin-top:14px"><button class="btn btn-linha" id="ckVolta">Voltar</button><button class="btn btn-escuro" id="ckProx">Continuar</button></div>`;
     } else if (passo === 3) {
       const p = cfg().pagamento; const st = subtotal(); const cup = NV() ? (ck.cupomRes || { ok: false }) : (ck.cupom ? LX.validarCupom(ck.cupom, st) : { ok: false });
-      const desc = cup.ok ? cup.desconto : 0; const total = st - desc;
-      const maxP = Math.max(1, Math.min(p.parcelasMax, Math.floor(total / Math.max(1, p.parcelaMinima)) || 1));
+      const desc = cup.ok ? cup.desconto : 0; const base = Math.round((st - desc) * 100) / 100;
+      // parcelas: o servidor calcula até quantas vezes a loja assume os juros nesta compra
+      const chave = JSON.stringify([itensSacola().map((i) => [i.produtoId, i.qtd]), cup.ok ? ck.cupom : '']);
+      if (NV() && ck.metodo === 'credito' && ck._opChave !== chave) { ck._opChave = chave; ck.opcoes = null; Nuvem.api('parcelas', { itens: itensSacola().map((i) => ({ produtoId: i.produtoId, qtd: i.qtd })), cupom: cup.ok ? ck.cupom : '' }).then((r) => { ck.opcoes = r.opcoes; if (ck.passo === 3) renderCheckout(); }).catch(() => { ck.opcoes = []; }); }
+      const opcoes = (NV() ? ck.opcoes : null) || (() => { const rg = LX.regraDoCarrinho(itensSacola().map((i) => ({ produtoId: i.produtoId, qtd: i.qtd })), base, 'online'); return rg.opcoes; })();
+      const maxP = Math.max(1, opcoes.length || 1);
       if (ck.parcelas > maxP) ck.parcelas = maxP;
+      const opSel = ck.metodo === 'credito' ? (opcoes.find((o) => o.n === ck.parcelas) || opcoes[0] || { n: 1, total: base, acrescimo: 0 }) : { n: 1, total: base, acrescimo: 0 };
+      const total = opSel.total; ck.totalCartao = total;
+      const semJ = opcoes.filter((o) => o.semJuros).length || 1;
+      const selParc = `<div class="campo" style="margin-top:12px"><label>Parcelas</label><select id="ckParc">${opcoes.map((o) => `<option value="${o.n}" ${ck.parcelas === o.n ? 'selected' : ''}>${o.semJuros ? o.n + 'x de ' + brl(o.parcela) + ' sem juros' : o.jurosMP ? o.n + 'x com juros do cartão (calculados no pagamento)' : o.n + 'x de ' + brl(o.parcela) + ' (total ' + brl(o.total) + ', com juros)'}</option>`).join('')}</select></div>`;
       h += `<h3>Pagamento</h3><p class="sub">Ambiente seguro do Mercado Pago. Seus dados de cartão não ficam salvos com a gente.</p><div class="opcoes">
         ${p.pix ? `<button class="opcao ${ck.metodo === 'pix' ? 'on' : ''}" data-met="pix"><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3l9 9-9 9-9-9z"/><path d="M8 12l4-4 4 4-4 4z"/></svg></span><span><b>Pix</b><small>Aprovação na hora · QR Code ou copia e cola</small></span></button>` : ''}
-        ${p.cartao ? `<button class="opcao ${ck.metodo === 'credito' ? 'on' : ''}" data-met="credito"><span class="ic"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="5" width="18" height="13" rx="3"/><path d="M2 9h18"/></svg></span><span><b>Cartão de crédito</b><small>Até ${p.parcelasSemJuros}x sem juros · todas as bandeiras</small></span></button>` : ''}
+        ${p.cartao ? `<button class="opcao ${ck.metodo === 'credito' ? 'on' : ''}" data-met="credito"><span class="ic"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="5" width="18" height="13" rx="3"/><path d="M2 9h18"/></svg></span><span><b>Cartão de crédito</b><small>${ck.metodo === 'credito' ? 'Nesta compra: até ' + semJ + 'x sem juros' : 'Parcelado · todas as bandeiras'}</small></span></button>` : ''}
       </div>
-      ${ck.metodo === 'credito' && cartaoMP() ? `<div id="mpCard" style="margin-top:14px;min-height:120px"></div>` : ''}
+      ${ck.metodo === 'credito' && cartaoMP() ? (ck.opcoes ? selParc + `<div id="mpCard" style="margin-top:14px;min-height:120px"></div>` : '<p class="sub" style="margin-top:14px">Calculando as parcelas…</p>') : ''}
       ${ck.metodo === 'credito' && !cartaoMP() ? `<div style="margin-top:14px;display:grid;gap:12px">${p.modoTeste || NV() ? '<div class="nota-teste"><b>Modo teste.</b> Na versão publicada, os campos do cartão abaixo são o formulário seguro do próprio Mercado Pago (o cartão vira um código e nunca passa pelo nosso servidor). Aqui nada é salvo.</div>' : ''}
         <div class="grid2"><div class="campo"><label>Número do cartão</label><input id="ccNum" inputmode="numeric" placeholder="0000 0000 0000 0000" autocomplete="off"></div><div class="campo"><label>Nome no cartão</label><input id="ccNome" autocomplete="off"></div><div class="campo"><label>Validade</label><input id="ccVal" placeholder="MM/AA" autocomplete="off"></div><div class="campo"><label>CVV</label><input id="ccCvv" inputmode="numeric" placeholder="123" autocomplete="off"></div></div>
-        <div class="campo"><label>Parcelas</label><select id="ckParc">${Array.from({ length: maxP }, (_, i) => i + 1).map((n) => `<option value="${n}" ${ck.parcelas === n ? 'selected' : ''}>${n}x de ${brl(total / n)}${n <= p.parcelasSemJuros ? ' sem juros' : ' (com juros da operadora)'}</option>`).join('')}</select></div></div>` : ''}
+        ${selParc}</div>` : ''}
       <div class="grid2" style="margin-top:16px;align-items:end"><div class="campo"><label>Cupom de desconto</label><input id="ckCupom" value="${esc(ck.cupom || '')}" placeholder="Ex.: BEMVINDA10" style="text-transform:uppercase"></div><button class="btn btn-linha" id="ckAplicar">Aplicar cupom</button></div>
       <small style="color:${cup.ok ? '#2e7d4f' : '#b3261e'}">${ck.cupom ? esc(cup.msg) : ''}</small>
       <div class="resumo">${itensSacola().map((i) => `<div class="linha-t"><span>${i.qtd}× ${esc(i.p.nome)}${i.tamanho ? ' (aro ' + esc(i.tamanho) + ')' : ''}</span><span>${brl(LX.precoAtual(i.p) * i.qtd)}</span></div>`).join('')}
         ${desc ? `<div class="linha-t" style="color:#2e7d4f"><span>Desconto (${esc(cup.cupom.codigo)})</span><span>− ${brl(desc)}</span></div>` : ''}
         <div class="linha-t"><span>${ck.entrega.tipo === 'visita' ? 'Consultora em casa' : 'Retirada'} · ${LX.dataBR(ck.entrega.data)} ${ck.entrega.hora || ''}</span><span>—</span></div>
+        ${opSel.acrescimo ? `<div class="linha-t"><span>Juros do parcelamento (${opSel.n}x)</span><span>${brl(opSel.acrescimo)}</span></div>` : ''}
         <div class="linha-t total"><span>Total</span><span>${brl(total)}</span></div></div>
       <div class="erro" id="ckErro"></div><div style="display:flex;justify-content:space-between"><button class="btn btn-linha" id="ckVolta">Voltar</button>${ck.metodo === 'credito' && cartaoMP() ? '<span></span>' : `<button class="btn btn-rose" id="ckFinal">${ck.metodo === 'pix' ? 'Gerar Pix' : 'Pagar ' + brl(total)}</button>`}</div>`;
     }
     h += '</div>'; c.innerHTML = h;
     ligarCheckout();
-    if (ck.passo === 3 && ck.metodo === 'credito' && cartaoMP()) { const st = subtotal(); const cu = ck.cupomRes && ck.cupomRes.ok ? ck.cupomRes.desconto : 0; montarCartao(Math.round((st - cu) * 100) / 100); }
+    if (ck.passo === 3 && ck.metodo === 'credito' && cartaoMP() && ck.opcoes && $('#mpCard')) montarCartao(ck.totalCartao, null, null, ck.parcelas);
   }
   function ligarCheckout() {
     const erro = (t) => { $('#ckErro').textContent = t; };
@@ -242,7 +252,7 @@
       };
     } else if (ck.passo === 3) {
       $$('[data-met]').forEach((b) => b.onclick = () => { ck.metodo = b.dataset.met; renderCheckout(); });
-      const sp = $('#ckParc'); if (sp) sp.onchange = () => { ck.parcelas = Number(sp.value); };
+      const sp = $('#ckParc'); if (sp) sp.onchange = () => { ck.parcelas = Number(sp.value); renderCheckout(); };
       $('#ckAplicar').onclick = async () => {
         ck.cupom = $('#ckCupom').value.trim().toUpperCase();
         if (NV()) { ck.cupomRes = null; if (ck.cupom) { try { const r = await Nuvem.api('cupom', { codigo: ck.cupom, subtotal: subtotal() }); ck.cupomRes = { ok: r.ok, desconto: r.desconto, msg: r.msg, cupom: { codigo: r.codigo } }; } catch (e) { ck.cupomRes = { ok: false, msg: e.message }; } } }
@@ -259,14 +269,14 @@
     }
   }
   /* cartão: formulário seguro do Mercado Pago (o número do cartão nunca passa pelo nosso servidor) */
-  async function montarCartao(total, aoEnviar, mail) {
+  async function montarCartao(total, aoEnviar, mail, nParc) {
     const el = $('#mpCard'); if (!el) return;
     try {
       if (window._brickCartao) { try { await window._brickCartao.unmount(); } catch (e) { /* */ } }
       const mpI = window._mpInst || (window._mpInst = new MercadoPago(Nuvem.mpPublicKey, { locale: 'pt-BR' }));
       window._brickCartao = await mpI.bricks().create('cardPayment', 'mpCard', {
         initialization: { amount: total, payer: { email: mail || (ck && ck.dados && ck.dados.email) || '' } },
-        customization: { paymentMethods: { maxInstallments: cfg().pagamento.parcelasMax, minInstallments: 1 }, visual: { style: { theme: 'default' } } },
+        customization: { paymentMethods: nParc ? { maxInstallments: nParc, minInstallments: nParc } : { maxInstallments: 1, minInstallments: 1 }, visual: { style: { theme: 'default' } } },
         callbacks: { onReady() {}, onError(e) { console.error('Mercado Pago', e); }, onSubmit: (formData) => (aoEnviar || finalizar)(formData) }
       });
     } catch (e) { console.error(e); el.innerHTML = '<p class="erro">Não foi possível carregar o pagamento com cartão agora. Tente o Pix.</p>'; }
@@ -284,7 +294,8 @@
     const btn = $('#ckFinal'); if (btn) { btn.disabled = true; btn.textContent = 'Processando…'; }
     try {
       const st = subtotal(); const desc = ck.cupomRes && ck.cupomRes.ok ? ck.cupomRes.desconto : 0;
-      const r = await Nuvem.api('checkout', { cliente: ck.dados, itens: itensP, cupom: ck.cupomRes && ck.cupomRes.ok ? ck.cupom : '', entrega: ck.entrega, pagamento: { metodo: ck.metodo, parcelas: ck.parcelas }, cartao: cartao || null, totalEsperado: Math.round((st - desc) * 100) / 100 });
+      const esperado = ck.metodo === 'credito' && ck.totalCartao ? ck.totalCartao : Math.round((st - desc) * 100) / 100;
+      const r = await Nuvem.api('checkout', { cliente: ck.dados, itens: itensP, cupom: ck.cupomRes && ck.cupomRes.ok ? ck.cupom : '', entrega: ck.entrega, pagamento: { metodo: ck.metodo, parcelas: ck.metodo === 'credito' ? ck.parcelas : 1 }, cartao: cartao || null, totalEsperado: esperado });
       sacola = []; salvarSacola(); ck.pedidoId = r.pedido.id;
       if (r.modo === 'teste') { if (ck.metodo === 'credito') return UI.simularPix(r.pedido.id); return telaPix(r.pedido, null); }
       if (r.pix) return telaPix(r.pedido, r.pix);
@@ -514,7 +525,8 @@
         const ps = (Nuvem.conta.perfil && Nuvem.conta.perfil.pedidos) || []; const av = (Nuvem.conta.perfil && Nuvem.conta.perfil.avisos) || [];
         h += `<h3>Olá, ${esc((pf.nome || '').split(' ')[0])} ✨</h3><p class="sub">Seus pedidos e certificados ficam aqui.</p>${abas('pedidos')}
           ${ps.length ? ps.map((p) => `<div class="ped-c"><div class="linha-t"><b style="font-weight:500">Pedido #${p.numero}</b><span>${brl(p.total)}</span></div><div class="linha-t"><span>${LX.dataBR(p.criadoEm)} · ${esc(LX.STATUS_PAG[p.pagamento.status] || '')}</span><span class="st-c">${esc(LX.STATUS_PEDIDO[p.status] || p.status)}</span></div><small>${p.itens.map((i) => esc(i.qtd + '× ' + i.nome)).join(' · ')}</small>
-            ${(p.certificados || []).length ? `<div style="margin-top:8px">${p.certificados.map((c) => `<button class="btn btn-linha btn-sm" style="margin:0 6px 6px 0" onclick="UI.verCertificado('${esc(c)}')">📜 ${esc(c)}</button>`).join('')}</div>` : ''}</div>`).join('') : '<p class="nota">Você ainda não tem pedidos. Que tal escolher sua primeira peça? 💎</p>'}
+            ${(p.certificados || []).length ? `<div style="margin-top:8px">${p.certificados.map((c) => `<button class="btn btn-linha btn-sm" style="margin:0 6px 6px 0" onclick="UI.verCertificado('${esc(c)}')">📜 ${esc(c)}</button>`).join('')}</div>` : ''}
+            ${p.nf ? `<div style="margin-top:6px;font-size:13px">🧾 ${p.nf.consolidada ? 'Incluída na nota fiscal mensal' + (p.nf.numero ? ' nº ' + esc(p.nf.numero) : '') : 'Nota fiscal' + (p.nf.numero ? ' nº ' + esc(p.nf.numero) : '')}${p.nf.danfeUrl ? ` · <a href="${esc(p.nf.danfeUrl)}" target="_blank" rel="noopener" style="color:var(--acento)">baixar PDF</a>` : ''}</div>` : ''}</div>`).join('') : '<p class="nota">Você ainda não tem pedidos. Que tal escolher sua primeira peça? 💎</p>'}
           ${av.length ? `<p style="margin:16px 0 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--suave)">Avise-me quando chegar</p>${av.map((a) => `<div class="linha-t"><span>${esc(a.produto)}</span><span>aguardando</span></div>`).join('')}` : ''}
           <div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn btn-linha" id="cSair">Sair da conta</button></div>`;
       }
@@ -704,7 +716,7 @@
       if (/para mim|pra mim|procurando/.test(n)) { intencao('pra mim'); if (!temProdutos()) return dizer('A coleção chega em breve! 💎 Quer falar com a equipe?', ['Falar com a equipe']); fluxo = { tipo: 'presente', pessoa: 'eu' }; return dizer('Que delícia se presentear! ✨ Para qual momento?', ['Dia a dia', 'Festa / Formatura', 'Trabalho', 'Só porque sim 💫']); }
       if (/aro|tamanho|medir|medida|numero do anel/.test(n)) { intencao('aro'); setTimeout(() => sugestoes(['Abrir medidor de aro']), 900); return dizer('É fácil! No nosso <b>medidor de aro</b> você calibra a tela com um cartão e coloca um anel seu sobre o círculo — em segundos aparece o número. Se preferir, a consultora leva um medidor físico na visita 💍'); }
       if (/abrir medidor/.test(n)) { UI.medidor(); return; }
-      if (/pix|cartao|pagar|pagamento|parcel|boleto|credito|debito/.test(n)) { intencao('pagamento'); const p = c.pagamento; return dizer(`Aceitamos ${p.pix ? '<b>Pix</b> (aprovação na hora)' : ''}${p.pix && p.cartao ? ' e ' : ''}${p.cartao ? `<b>cartão de crédito</b> em até ${p.parcelasSemJuros}x sem juros${p.parcelasMax > p.parcelasSemJuros ? ` (até ${p.parcelasMax}x com juros da operadora)` : ''}` : ''}. Todo pagamento é processado pelo Mercado Pago — os dados do seu cartão não ficam com a gente 🔒`, ['Retirada e visita', 'Ver coleção']); }
+      if (/pix|cartao|pagar|pagamento|parcel|boleto|credito|debito/.test(n)) { intencao('pagamento'); const p = c.pagamento; return dizer(`Aceitamos ${p.pix ? '<b>Pix</b> (aprovação na hora)' : ''}${p.pix && p.cartao ? ' e ' : ''}${p.cartao ? `<b>cartão de crédito</b> em até ${(c.parcelamento || {}).max || 12}x — no pagamento aparece em quantas vezes sai sem juros naquela compra` : ''}. Todo pagamento é processado pelo Mercado Pago — os dados do seu cartão não ficam com a gente 🔒`, ['Retirada e visita', 'Ver coleção']); }
       if (/entreg|retir|visita|frete|envi|correio|buscar|consultora|domicilio|casa/.test(n)) { intencao('entrega'); return dizer(`Atendemos ${esc(m.cidade)} de dois jeitos: <b>retirada</b> no horário que você escolher, ou uma <b>consultora leva o seu pedido até você</b> 🚗✨`, ['Ver coleção', 'Formas de pagamento']); }
       if (/agendar consultora|agendar/.test(n)) { UI.agendar(); return; }
       if (/escurec|limp|cuid|oxid|preta|manch/.test(n)) { intencao('cuidados'); return dizer('A prata pode escurecer com suor, perfume, cremes e cloro — é natural e tem volta 🤍 Dicas: guarde cada peça seca e separada, tire antes de piscina e banho, e limpe com flanela própria para prata.', ['Prata 925 é legítima?', 'Garantia']); }
@@ -785,21 +797,23 @@
     const c = modal('<div class="ck"><p class="sub">Carregando seu pedido…</p></div>', 'm');
     let d; try { d = await Nuvem.api('link.ver', { id, t }); } catch (e) { c.innerHTML = `<button class="fechar abs" onclick="UI.fecharTudo()">${ICO_FECHAR}</button><div class="ck"><h3>Link indisponível</h3><p class="sub">${esc(e.message)}</p>${cfg().marca.whatsapp ? `<a class="btn btn-rose" target="_blank" rel="noopener" href="${LX.waLink(cfg().marca.whatsapp, 'Oi! Meu link de pagamento não abriu, pode me mandar outro?')}">Falar com a loja</a>` : ''}</div>`; return; }
     if (d.pago) return sucesso(d.pedido);
-    const p = d.pedido; let met = cfg().pagamento.pix !== false ? 'pix' : 'credito';
+    const p = d.pedido; let met = cfg().pagamento.pix !== false ? 'pix' : 'credito'; let nParc = 1;
+    const ops = d.opcoes && d.opcoes.length ? d.opcoes : [{ n: 1, semJuros: true, total: p.total, parcela: p.total, acrescimo: 0 }];
     const desenhar = () => {
-      const maxP = Math.max(1, Math.min(d.parcelas.max, Math.floor(p.total / Math.max(1, d.parcelas.minima)) || 1));
+      const maxP = ops.length; const semJ = ops.filter((o) => o.semJuros).length || 1; const op = ops.find((o) => o.n === nParc) || ops[0];
       c.innerHTML = `<button class="fechar abs" onclick="UI.fecharTudo()">${ICO_FECHAR}</button><div class="ck"><h3>Olá${d.cliente ? ', ' + esc(d.cliente) : ''}! ✨</h3><p class="sub">Pagamento da sua compra na ${esc(d.loja)} · pedido #${p.numero}</p>
-        <div class="resumo">${p.itens.map((i) => `<div class="linha-t"><span>${i.qtd}× ${esc(i.nome)}${i.tamanho ? ' (aro ' + esc(i.tamanho) + ')' : ''}</span><span>${brl(i.preco * i.qtd)}</span></div>`).join('')}${p.desconto ? `<div class="linha-t" style="color:#2e7d4f"><span>Desconto</span><span>− ${brl(p.desconto)}</span></div>` : ''}<div class="linha-t total"><span>Total</span><span>${brl(p.total)}</span></div></div>
-        <div class="opcoes">${cfg().pagamento.pix !== false ? `<button class="opcao ${met === 'pix' ? 'on' : ''}" data-lm="pix"><span class="ic">◆</span><span><b>Pix</b><small>Aprovação na hora</small></span></button>` : ''}${cfg().pagamento.cartao !== false ? `<button class="opcao ${met === 'credito' ? 'on' : ''}" data-lm="credito"><span class="ic">▭</span><span><b>Cartão de crédito</b><small>Até ${maxP}x · ${d.parcelas.semJuros}x sem juros</small></span></button>` : ''}</div>
+        <div class="resumo">${p.itens.map((i) => `<div class="linha-t"><span>${i.qtd}× ${esc(i.nome)}${i.tamanho ? ' (aro ' + esc(i.tamanho) + ')' : ''}</span><span>${brl(i.preco * i.qtd)}</span></div>`).join('')}${p.desconto ? `<div class="linha-t" style="color:#2e7d4f"><span>Desconto</span><span>− ${brl(p.desconto)}</span></div>` : ''}${met === 'credito' && op.acrescimo ? `<div class="linha-t"><span>Juros do parcelamento (${op.n}x)</span><span>${brl(op.acrescimo)}</span></div>` : ''}<div class="linha-t total"><span>Total</span><span>${brl(met === 'credito' ? op.total : p.total)}</span></div></div>
+        <div class="opcoes">${cfg().pagamento.pix !== false ? `<button class="opcao ${met === 'pix' ? 'on' : ''}" data-lm="pix"><span class="ic">◆</span><span><b>Pix</b><small>Aprovação na hora</small></span></button>` : ''}${cfg().pagamento.cartao !== false ? `<button class="opcao ${met === 'credito' ? 'on' : ''}" data-lm="credito"><span class="ic">▭</span><span><b>Cartão de crédito</b><small>Até ${maxP}x · ${semJ}x sem juros</small></span></button>` : ''}</div>
+        ${met === 'credito' ? `<div class="campo" style="margin-top:12px"><label>Parcelas</label><select id="lkParc">${ops.map((o) => `<option value="${o.n}" ${o.n === nParc ? 'selected' : ''}>${o.semJuros ? o.n + 'x de ' + brl(o.parcela) + ' sem juros' : o.jurosMP ? o.n + 'x com juros do cartão' : o.n + 'x de ' + brl(o.parcela) + ' (total ' + brl(o.total) + ')'}</option>`).join('')}</select></div>` : ''}
         ${met === 'credito' && cartaoMP() ? '<div id="mpCard" style="margin-top:14px;min-height:120px"></div>' : ''}
         ${met === 'credito' && !cartaoMP() ? '<div class="nota-teste" style="margin-top:12px"><b>Modo teste.</b> Com o Mercado Pago ligado, aqui aparece o formulário seguro do cartão.</div>' : ''}
-        <div class="erro" id="lkErro"></div>${met === 'pix' || !cartaoMP() ? `<button class="btn btn-rose" id="lkPagar" style="width:100%;margin-top:12px">${met === 'pix' ? 'Gerar Pix' : 'Pagar ' + brl(p.total)}</button>` : ''}
+        <div class="erro" id="lkErro"></div>${met === 'pix' || !cartaoMP() ? `<button class="btn btn-rose" id="lkPagar" style="width:100%;margin-top:12px">${met === 'pix' ? 'Gerar Pix' : 'Pagar ' + brl(op.total)}</button>` : ''}
         <p style="font-size:12px;color:var(--suave);margin-top:10px;text-align:center">🔒 Pagamento processado pelo Mercado Pago. Seus dados de cartão não ficam com a loja.</p></div>`;
       $$('[data-lm]', c).forEach((b) => b.onclick = () => { met = b.dataset.lm; desenhar(); });
       const pagar = async (cartao) => {
         const b = $('#lkPagar'); if (b) { b.disabled = true; b.textContent = 'Processando…'; } $('#lkErro').textContent = '';
         try {
-          const r = await Nuvem.api('link.pagar', { id, t, metodo: met, cartao: cartao || null, email: d.email });
+          const r = await Nuvem.api('link.pagar', { id, t, metodo: met, parcelas: met === 'credito' ? nParc : 1, cartao: cartao || null, email: d.email });
           if (r.cartao === 'aprovado') return sucesso(r.pedido);
           if (r.modo === 'teste') return met === 'credito' ? UI.simularPix(r.pedido.id) : telaPix(r.pedido, null);
           if (r.pix) return telaPix(r.pedido, r.pix);
@@ -808,7 +822,8 @@
         } catch (e) { $('#lkErro').textContent = e.message; if (b) { b.disabled = false; b.textContent = 'Tentar novamente'; } }
       };
       if ($('#lkPagar')) $('#lkPagar').onclick = () => pagar(null);
-      if (met === 'credito' && cartaoMP()) montarCartao(p.total, (fd) => pagar(fd), d.email);
+      const lp = $('#lkParc', c); if (lp) lp.onchange = () => { nParc = Number(lp.value); desenhar(); };
+      if (met === 'credito' && cartaoMP()) montarCartao(op.total, (fd) => pagar(fd), d.email, op.n);
     };
     desenhar();
   };

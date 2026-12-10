@@ -34,7 +34,7 @@ export function falha(msg, status = 400, interno = false) { const e = new Error(
 export const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 
 /* ---------- gravação por diferença ---------- */
-export const COLS = ['usuarios', 'produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'lancamentos', 'movimentos', 'cupons', 'certificados', 'posts', 'conversas', 'auditoria', 'leads', 'compras', 'avisos', 'alertas', 'avaliacoes', 'fechamentos', 'depoimentos', 'sacolas'];
+export const COLS = ['usuarios', 'produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'lancamentos', 'movimentos', 'cupons', 'certificados', 'posts', 'conversas', 'auditoria', 'leads', 'compras', 'avisos', 'alertas', 'avaliacoes', 'fechamentos', 'depoimentos', 'sacolas', 'fechamentosMes', 'notas'];
 export const idDe = (c, x) => (c === 'certificados' ? (x.id || x.codigo) : x.id);
 const limpo = (x) => JSON.parse(JSON.stringify(x));
 export function foto(d) {
@@ -83,7 +83,7 @@ export async function mp(metodo, caminho, corpo, idem, extra) {
     body: corpo ? JSON.stringify(corpo) : undefined
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) { console.error('Mercado Pago', r.status, JSON.stringify(j).slice(0, 500)); const e = falha('Mercado Pago recusou a operação.', 502); e.mp = String(j.message || '') + ' ' + JSON.stringify(j.cause || ''); throw e; }
+  if (!r.ok) { console.error('Mercado Pago', r.status, JSON.stringify(j).slice(0, 500)); const e = falha('Mercado Pago recusou a operação.', 502); e.httpStatus = r.status; e.mp = String(j.message || '') + ' ' + JSON.stringify(j.cause || ''); throw e; }
   return j;
 }
 const METODO_MP = { bank_transfer: 'pix', pix: 'pix', credit_card: 'credito', debit_card: 'debito', account_money: 'link', ticket: 'link' };
@@ -108,7 +108,7 @@ export async function aprovarPagamento(pedidoId, pay) {
         ped.pagamento.mpId = String(pay.id);
         const taxa = Math.round((pay.fee_details || []).reduce((s, f) => s + (Number(f.amount) || 0), 0) * 100) / 100;
         if (pay.fee_details) {
-          ped.pagamento.taxa = taxa;
+          ped.pagamento.taxa = taxa; ped.pagamento.taxaEstimada = false;
           const lc = LX.db.lancamentos.find((l) => l.pedidoId === pedidoId && l.categoria === 'Taxas de pagamento');
           if (lc) { if (taxa > 0) lc.valor = taxa; else LX.db.lancamentos.splice(LX.db.lancamentos.indexOf(lc), 1); }
           else if (taxa > 0) LX.db.lancamentos.push({ id: LX.uid('lc_'), criadoEm: LX.agoraISO(), tipo: 'despesa', categoria: 'Taxas de pagamento', descricao: 'Taxa Mercado Pago — pedido #' + ped.numero, valor: taxa, data: LX.hojeISO(), status: 'pago', pedidoId, auto: true });

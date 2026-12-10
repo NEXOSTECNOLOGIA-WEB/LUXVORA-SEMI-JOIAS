@@ -7,7 +7,7 @@
   const { $, $$, esc, brl } = G;
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const sitCompra = (c) => {
-    const ls = LX.db.lancamentos.filter((l) => l.compraId === c.id); const pago = ls.filter((l) => l.status === 'pago').reduce((s, l) => s + l.valor, 0);
+    const ls = LX.db.lancamentos.filter((l) => l.compraId === c.id && !l.ref); const pago = ls.filter((l) => l.status === 'pago').reduce((s, l) => s + l.valor, 0);
     if (ls.some((l) => l.aDefinir && l.status !== 'pago')) return ['A definir', 'st-al'];
     if (pago >= c.total - 0.01) return ['Pago', 'st-ok'];
     if (pago > 0) return ['Parcial', 'st-al'];
@@ -38,10 +38,12 @@
     const q = (sel, r = doc) => { const e = r.getElementsByTagName(sel)[0]; return e ? e.textContent.trim() : ''; };
     const inf = doc.getElementsByTagName('infNFe')[0]; if (!inf) throw new Error('Este XML não parece ser uma NF-e (não achei infNFe).');
     const emit = doc.getElementsByTagName('emit')[0]; const tot = doc.getElementsByTagName('ICMSTot')[0];
-    const itens = Array.from(doc.getElementsByTagName('det')).map((d) => { const p = d.getElementsByTagName('prod')[0]; return { nome: q('xProd', p), qtd: Math.round(Number(q('qCom', p)) || 1), custoUnit: r2(Number(q('vUnCom', p))), ean: /^\d{8,14}$/.test(q('cEAN', p)) ? q('cEAN', p) : '', codFornecedor: q('cProd', p), ncm: q('NCM', p) }; });
+    const itens = Array.from(doc.getElementsByTagName('det')).map((d) => { const p = d.getElementsByTagName('prod')[0]; const im = d.getElementsByTagName('ICMS')[0]; return { nome: q('xProd', p), qtd: Math.round(Number(q('qCom', p)) || 1), custoUnit: r2(Number(q('vUnCom', p))), vProd: r2(Number(q('vProd', p))), ean: /^\d{8,14}$/.test(q('cEAN', p)) ? q('cEAN', p) : '', codFornecedor: q('cProd', p), ncm: q('NCM', p), pICMS: im ? Number(q('pICMS', im)) || 0 : 0, orig: im ? q('orig', im) : '' }; });
+    const ufEmit = q('UF', doc.getElementsByTagName('enderEmit')[0] || doc);
     const dups = Array.from(doc.getElementsByTagName('dup')).map((d) => ({ venc: q('dVenc', d), valor: r2(Number(q('vDup', d))) })).filter((d) => d.valor > 0);
     const tpag = Array.from(doc.getElementsByTagName('tPag')).map((e) => e.textContent.trim());
-    return { importado: true, fornecedorNome: q('xNome', emit), cnpj: q('CNPJ', emit) || q('CPF', emit), nf: { numero: q('nNF'), serie: q('serie'), chave: (inf.getAttribute('Id') || '').replace(/^NFe/, ''), emissao: q('dhEmi').slice(0, 10) || q('dEmi') }, data: (q('dhEmi') || q('dEmi')).slice(0, 10) || LX.hojeISO(),
+    const fr = r2(Number(q('vFrete', tot))); const icms = LX.icmsEntrada({ ufEmit, frete: fr, itens });
+    return { importado: true, ufEmit, icmsEntrada: icms.total, icmsDet: icms, fornecedorNome: q('xNome', emit), cnpj: q('CNPJ', emit) || q('CPF', emit), nf: { numero: q('nNF'), serie: q('serie'), chave: (inf.getAttribute('Id') || '').replace(/^NFe/, ''), emissao: q('dhEmi').slice(0, 10) || q('dEmi') }, data: (q('dhEmi') || q('dEmi')).slice(0, 10) || LX.hojeISO(),
       frete: r2(Number(q('vFrete', tot))), outras: r2(Number(q('vOutro', tot)) + Number(q('vSeg', tot)) + Number(q('vIPI', tot))), desconto: r2(Number(q('vDesc', tot))), totalNota: r2(Number(q('vNF', tot))), itens,
       pagamento: dups.length ? { forma: 'parcelado', parcelas: dups } : (tpag.length && !tpag.includes('15') && !tpag.includes('90') ? { forma: 'avista' } : { forma: 'definir' }) };
   }
@@ -63,12 +65,13 @@
         <div class="campo"><label>Nº da nota <small>(opcional)</small></label><input name="nfNumero" value="${esc((pre.nf && pre.nf.numero) || '')}"></div>
         <div class="campo full"><label>Chave de acesso <small>(44 números — opcional)</small></label><input name="nfChave" value="${esc((pre.nf && pre.nf.chave) || '')}" inputmode="numeric"></div></div>
       <h4 style="margin:16px 0 8px">Peças</h4><div id="cfItens"></div><button class="btn btn-g btn-sm" id="cfAdd" style="margin-top:6px">${G.ico('mais', 14)} Adicionar peça</button>
-      <div class="fg" style="margin-top:14px"><div class="campo"><label>Frete (R$)</label><input type="number" step="0.01" min="0" name="frete" value="${pre.frete || ''}"></div><div class="campo"><label>Outras despesas (R$) <small>impostos da nota, seguro</small></label><input type="number" step="0.01" min="0" name="outras" value="${pre.outras || ''}"></div><div class="campo"><label>Desconto (R$)</label><input type="number" step="0.01" min="0" name="desconto" value="${pre.desconto || ''}"></div><div class="campo" style="align-self:end"><div class="kpi" style="padding:10px 14px"><div class="rot">Total da compra</div><div class="val" id="cfTotal" style="font-size:22px">R$ 0,00</div></div></div></div>
+      <div class="fg" style="margin-top:14px"><div class="campo"><label>Frete (R$)</label><input type="number" step="0.01" min="0" name="frete" value="${pre.frete || ''}"></div><div class="campo"><label>Outras despesas (R$) <small>impostos da nota, seguro</small></label><input type="number" step="0.01" min="0" name="outras" value="${pre.outras || ''}"></div><div class="campo"><label>Desconto (R$)</label><input type="number" step="0.01" min="0" name="desconto" value="${pre.desconto || ''}"></div><div class="campo"><label>ICMS de entrada (R$) ${G.i('Compra de outro estado: o Mato Grosso cobra a diferença entre a alíquota interna (' + LX.config.icms.aliquotaInterna + '%) e a interestadual da nota. O sistema calcula pelo XML, soma no custo das peças e lança a guia em Contas a pagar. Confirme o regime com o contador.')}</label><input type="number" step="0.01" min="0" name="icms" value="${pre.icmsEntrada || ''}">${pre.ufEmit ? `<span class="ajuda">Nota de ${esc(pre.ufEmit)} → ${esc(LX.config.icms.uf)}${pre.icmsEntrada ? ' · ' + LX.config.icms.aliquotaInterna + '% interna − interestadual' : ' · mesma UF: sem diferencial'}</span>` : ''}</div><div class="campo" style="align-self:end"><div class="kpi" style="padding:10px 14px"><div class="rot">Total da compra</div><div class="val" id="cfTotal" style="font-size:22px">R$ 0,00</div></div></div></div>
       <h4 style="margin:16px 0 8px">Como foi pago?</h4><div class="linha" style="gap:14px;flex-wrap:wrap">${[['avista', 'À vista (já pago)'], ['parcelado', 'Parcelado / boleto'], ['definir', 'Ainda não sei — definir depois']].map(([k, n]) => `<label class="check"><input type="radio" name="pgForma" value="${k}" ${st.pg === k ? 'checked' : ''}> ${n}</label>`).join('')}</div><div id="cfPg" style="margin-top:10px"></div>
-      <p class="ajuda" style="margin-top:12px">💡 O custo de cada peça inclui o frete e as despesas rateados pelo valor. Lucro por peça já desconta taxa do cartão, comissão média, embalagem e a parte do DAS do MEI.</p>`,
+      <p class="ajuda" style="margin-top:12px">💡 O custo de cada peça inclui frete, despesas e ICMS de entrada rateados pelo valor. O lucro por peça já desconta a taxa do Mercado Pago, o kit de embalagem e a parte do DAS do MEI.</p>`,
       botoes: [{ txt: 'Cancelar' }, { txt: 'Lançar compra', cls: 'btn-p', fn: (j) => salvar(j) }],
       aoAbrir: (j) => {
-        const extra = () => { const f = G.lerForm(j); return (Number(f.frete) || 0) + (Number(f.outras) || 0) - (Number(f.desconto) || 0); };
+        const extra = () => { const f = G.lerForm(j); return (Number(f.frete) || 0) + (Number(f.outras) || 0) + (Number(f.icms) || 0) - (Number(f.desconto) || 0); };
+        const extraPago = () => { const f = G.lerForm(j); return (Number(f.frete) || 0) + (Number(f.outras) || 0) - (Number(f.desconto) || 0); };
         const bruto = () => itens.reduce((s, i) => s + (Number(i.qtd) || 0) * (Number(i.custoUnit) || 0), 0);
         const custoFinal = (i) => { const b = bruto(); const q = Number(i.qtd) || 0; return q && b ? r2(Number(i.custoUnit) + extra() * (q * Number(i.custoUnit) / b) / q) : r2(i.custoUnit); };
         const linhaCalc = (i) => { const cf = custoFinal(i); const pr = LX.precificar(cf, Number(i.precoVenda) || 0); return Number(i.precoVenda) > 0 ? `custo real ${brl(cf)} · lucro <b style="color:${pr.lucro > 0 ? 'var(--ok)' : 'var(--erro)'}">${brl(pr.lucro)}</b> por peça (${LX.num(pr.margem, 0)}%) · markup ${LX.num(pr.markup, 1)}x` : `custo real ${brl(cf)} · mínimo sem prejuízo ${brl(pr.equilibrio)} · sugerido <b>${brl(pr.sugerido)}</b>`; };
@@ -85,7 +88,7 @@
           $$('[data-rm]', j).forEach((b) => b.onclick = () => { itens.splice(Number(b.dataset.rm), 1); desenhar(); });
           atualizar();
         };
-        const total = () => r2(bruto() + extra());
+        const total = () => r2(bruto() + extraPago());
         const atualizar = () => { $('#cfTotal', j).textContent = brl(total()); $$('[data-k]', j).forEach((box) => { $('.calc', box).innerHTML = linhaCalc(itens[box.dataset.k]); }); desenharPg(); };
         const desenharPg = () => {
           const forma = ($('[name=pgForma]:checked', j) || {}).value; st.pg = forma; const box = $('#cfPg', j);
@@ -98,7 +101,7 @@
           } else box.innerHTML = forma === 'definir' ? '<p class="ajuda">Fica como conta a pagar "a definir" (vencimento em 30 dias) e aparece nos avisos até você informar.</p>' : '<p class="ajuda">Lança como despesa paga na data da compra.</p>';
         };
         $$('[name=pgForma]', j).forEach((r) => r.onchange = desenharPg);
-        ['frete', 'outras', 'desconto'].forEach((n) => $(`[name=${n}]`, j).oninput = atualizar);
+        ['frete', 'outras', 'desconto', 'icms'].forEach((n) => $(`[name=${n}]`, j).oninput = atualizar);
         $('#cfAdd', j).onclick = () => { itens.push({ qtd: 1, custoUnit: 0, precoVenda: 0, categoria: LX.config.categorias[0] }); desenhar(); };
         desenhar();
       }
@@ -110,7 +113,7 @@
       if (fornecedorId) fornecedorNome = (LX.achar('fornecedores', fornecedorId) || {}).nome || fornecedorNome;
       for (const i of itens) { if (!i.produtoId && !(i.nome || '').trim()) throw new Error('Dê um nome para cada peça nova'); if (!(Number(i.qtd) > 0)) throw new Error('Quantidade inválida em "' + (i.nome || 'peça') + '"'); if (!(Number(i.custoUnit) >= 0)) throw new Error('Custo inválido'); }
       const ch = LX.soDigitos(f.nfChave); if (ch && ch.length !== 44) throw new Error('A chave de acesso tem 44 números');
-      const c = LX.registrarCompra({ fornecedorId, fornecedorNome, data: f.data, nf: { numero: (f.nfNumero || '').trim(), chave: ch, serie: (pre.nf && pre.nf.serie) || '' }, frete: f.frete, outras: f.outras, desconto: f.desconto, itens, pagamento: { forma: st.pg, parcelas: st.pg === 'parcelado' ? st.parcelas : null } });
+      const c = LX.registrarCompra({ fornecedorId, fornecedorNome, data: f.data, nf: { numero: (f.nfNumero || '').trim(), chave: ch, serie: (pre.nf && pre.nf.serie) || '' }, frete: f.frete, outras: f.outras, desconto: f.desconto, icms: f.icms, ufEmit: pre.ufEmit || '', itens, pagamento: { forma: st.pg, parcelas: st.pg === 'parcelado' ? st.parcelas : null } });
       const novas = c.itens.filter((i) => i.novo).length;
       G.toast(`Compra #${c.numero} lançada · ${c.itens.reduce((a, i) => a + i.qtd, 0)} peças no estoque${novas ? ` · ${novas} peça(s) nova(s) criada(s) como rascunho — adicione fotos e ative na vitrine` : ''}`);
       G.ir('#/compras');

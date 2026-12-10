@@ -1,0 +1,57 @@
+/* =========================================================================
+   LUXVORA Gestão — Embalagens e insumos: compra única com rateio,
+   kits por categoria, baixa automática a cada venda e alerta de estoque.
+   ========================================================================= */
+(function () {
+  'use strict';
+  const { $, $$, esc, brl } = G;
+  const KITS_EXTRA = [['_padrao', 'Padrão (categorias sem kit)'], ['_envio', '+ Envio (vitrine com entrega)']];
+  G.registrar('insumos', {
+    render(el) {
+      const ins = LX.saldoInsumos(); const kits = LX.config.kits || {};
+      const valor = ins.reduce((s, i) => s + Math.max(0, i.saldo) * (i.custo || 0), 0); const baixos = ins.filter((i) => i.baixo);
+      const pode = G.pode('insumos');
+      el.innerHTML = `<div class="ferr"><p style="color:var(--suave);font-size:13.5px">Saquinhos, caixinhas, cartões e sacolas: lance a compra uma vez, monte o kit de cada categoria e o sistema dá baixa sozinho a cada venda. ${G.i('Na hora da venda dá para tirar a embalagem de uma peça (ex.: cliente não quis sacolinha). O custo do kit entra no preço sugerido e no analítico de cada venda.')}</p><span style="flex:1"></span>${pode ? `<button class="btn btn-a" id="inCompra">${G.ico('mais', 16)} Lançar compra de insumos</button>` : ''}</div>
+        <div class="grid g4" style="margin-bottom:16px">${G.kpi('Itens cadastrados', ins.length, '', 'insumos')}${G.kpi('Valor em estoque', brl(valor), 'a preço de custo', 'financeiro')}${G.kpi('Abaixo do mínimo', baixos.length, baixos.map((i) => i.nome).join(', ') || 'tudo em ordem', 'estoque')}${G.kpi('Kits montados', Object.keys(kits).filter((k) => (kits[k] || []).length).length, 'de ' + (LX.config.categorias.length + 2), 'produtos')}</div>
+        <div class="card" style="margin-bottom:16px"><h3>Estoque de insumos</h3>${ins.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Item</th><th class="num">Custo unit.</th><th class="num">Comprado</th><th class="num">Usado nas vendas</th><th class="num">Saldo</th><th class="num">Mínimo</th><th>Situação</th><th></th></tr></thead><tbody>${ins.map((i) => `<tr><td><b>${esc(i.nome)}</b></td><td class="num">${brl(i.custo)}</td><td class="num">${LX.num(i.comprado)}</td><td class="num">${LX.num(i.usado)}</td><td class="num"><b>${LX.num(i.saldo)}</b> ${esc(i.unid || 'un')}</td><td class="num">${LX.num(i.minimo || 0)}</td><td>${i.saldo <= 0 ? G.st('Acabou', 'er') : i.baixo ? G.st('Repor', 'al') : G.st('OK', 'ok')}</td><td class="num">${pode ? `<button class="btn btn-sm btn-s" data-ed="${i.id}">Editar</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : G.vazio('Nenhum insumo ainda', '<br><small>Lance a primeira compra de embalagens.</small>', 'insumos')}</div>
+        <div class="card"><h3>Kits de embalagem por categoria</h3>${ins.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Categoria</th><th>Itens do kit</th><th class="num">Custo do kit</th><th></th></tr></thead><tbody>${LX.config.categorias.map((c) => [c, c]).concat(KITS_EXTRA).map(([k, n]) => { const kit = (kits[k] || []).map((x) => { const i = ins.find((y) => y.id === x.id); return i ? { nome: i.nome, qtd: x.qtd, custo: i.custo } : null; }).filter(Boolean); return `<tr><td><b>${esc(n)}</b></td><td>${kit.length ? kit.map((x) => esc(x.qtd + '× ' + x.nome)).join(' · ') : `<small style="color:var(--suave)">${k === '_envio' ? 'nenhum item extra' : 'sem kit — usa o padrão'}</small>`}</td><td class="num">${brl(kit.reduce((s, x) => s + x.qtd * x.custo, 0))}</td><td class="num">${pode ? `<button class="btn btn-sm btn-s" data-kit="${esc(k)}">Montar</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<p style="color:var(--suave);font-size:13px">Cadastre os insumos (lançando uma compra) para montar os kits.</p>'}</div>`;
+      if ($('#inCompra')) $('#inCompra').onclick = () => G.compraInsumos();
+      $$('[data-kit]', el).forEach((b) => b.onclick = () => editarKit(b.dataset.kit));
+      $$('[data-ed]', el).forEach((b) => b.onclick = () => editarInsumo(b.dataset.ed));
+    }
+  });
+  G.compraInsumos = function () {
+    const lista = LX.config.insumos || []; const linhas = [{ id: '', nome: '', qtd: '', valor: '', peso: 1 }];
+    G.modal({ titulo: 'Compra de embalagens e insumos', tam: 'g', html: `<div class="fg"><div class="campo"><label>Fornecedor / loja</label><input name="fornecedor"></div><div class="campo"><label>Data</label><input type="date" name="data" value="${LX.hojeISO()}"></div><div class="campo"><label>Valor total pago (R$)</label><input type="number" step="0.01" min="0" name="total"></div><div class="campo"><label>Pagamento</label><select name="pago">${G.opts([['1', 'Já paguei'], ['0', 'A pagar (contas a pagar)']], '1')}</select></div><div class="campo"><label>Saiu de qual dinheiro?</label><select name="caixinha">${G.opts([['', 'Caixa da loja (custos)'], ['reinvest', 'Caixinha de reinvestimento'], ['custos', 'Caixinha de impostos e custos']], '')}</select></div></div>
+      <h4 style="margin:14px 0 6px">Itens ${G.i('Se souber o valor de cada item, preencha. Se tiver só o total, deixe em branco: o sistema divide pelo número de unidades, e o "peso" deixa um item mais caro que outro (ex.: caixinha peso 3, cartão peso 0,25).')}</h4><div id="ciLin"></div><button type="button" class="btn btn-g btn-sm" id="ciAdd">+ item</button><div id="ciRes" style="margin-top:12px"></div>`,
+      botoes: [{ txt: 'Cancelar' }, { txt: 'Lançar compra', cls: 'btn-p', fn: (j) => { const f = G.lerForm(j); const det = LX.comprarInsumos({ fornecedor: f.fornecedor, data: f.data, total: f.total, pago: f.pago === '1', caixinha: f.caixinha, itens: linhas.map((l) => ({ id: l.id, nome: l.nome, qtd: Number(l.qtd), valor: Number(l.valor) || 0, peso: Number(l.peso) || 1 })) }); G.toast('Compra lançada · ' + det.map((x) => x.nome + ' ' + brl(x.custoUnit) + '/un').join(' · ')); G.recarregar(); } }],
+      aoAbrir: (j) => {
+        const desenhar = () => {
+          $('#ciLin', j).innerHTML = linhas.map((l, k) => `<div class="fg" data-k="${k}" style="grid-template-columns:2fr .8fr .9fr .6fr auto;gap:8px;align-items:end;margin-bottom:6px"><div class="campo"><label>Item</label><select data-f="id">${G.opts(lista.map((i) => [i.id, i.nome]), l.id, '➕ Novo item')}</select>${l.id ? '' : `<input data-f="nome" placeholder="Ex.: Saquinho de veludo" value="${esc(l.nome)}" style="margin-top:6px">`}</div><div class="campo"><label>Qtd</label><input type="number" min="1" data-f="qtd" value="${l.qtd}"></div><div class="campo"><label>Valor (opcional)</label><input type="number" step="0.01" min="0" data-f="valor" value="${l.valor}"></div><div class="campo"><label>Peso</label><input type="number" step="0.05" min="0.05" data-f="peso" value="${l.peso}"></div>${linhas.length > 1 ? `<button type="button" class="btn btn-g btn-sm" data-rm="${k}">✕</button>` : '<span></span>'}</div>`).join('');
+          $$('[data-k]', j).forEach((b) => { const l = linhas[b.dataset.k]; $$('[data-f]', b).forEach((x) => x.oninput = x.onchange = () => { l[x.dataset.f] = x.value; if (x.dataset.f === 'id') return desenhar(); calc(); }); });
+          $$('[data-rm]', j).forEach((b) => b.onclick = () => { linhas.splice(Number(b.dataset.rm), 1); desenhar(); });
+          calc();
+        };
+        const calc = () => {
+          const total = Number(G.lerForm(j).total) || 0; const comV = linhas.reduce((s, l) => s + (Number(l.valor) || 0), 0); const sem = linhas.filter((l) => !(Number(l.valor) > 0) && Number(l.qtd) > 0); const peso = sem.reduce((s, l) => s + Number(l.qtd) * (Number(l.peso) || 1), 0);
+          const res = linhas.filter((l) => Number(l.qtd) > 0).map((l) => { const v = Number(l.valor) > 0 ? Number(l.valor) : (peso ? (total - comV) * Number(l.qtd) * (Number(l.peso) || 1) / peso : 0); return `<div class="dt-lin"><span>${esc(l.id ? (lista.find((i) => i.id === l.id) || {}).nome : l.nome || 'item')} · ${l.qtd} un</span><span>${brl(v)} → <b>${brl(v / Number(l.qtd))}</b>/un</span></div>`; });
+          $('#ciRes', j).innerHTML = total ? `<div class="card" style="padding:10px 12px"><b style="font-size:13px">Rateio</b>${res.join('')}${comV - total > 0.05 ? '<p style="color:var(--erro);font-size:13px">A soma dos valores passou do total.</p>' : ''}</div>` : '';
+        };
+        $('[name=total]', j).oninput = calc; $('#ciAdd', j).onclick = () => { linhas.push({ id: '', nome: '', qtd: '', valor: '', peso: 1 }); desenhar(); }; desenhar();
+      } });
+  };
+  function editarKit(k) {
+    const ins = LX.config.insumos || []; const kits = LX.config.kits = LX.config.kits || {}; const atual = (kits[k] || []).slice();
+    const nome = (KITS_EXTRA.find((x) => x[0] === k) || [k, k])[1];
+    G.modal({ titulo: 'Kit de embalagem — ' + esc(nome), html: `<p style="font-size:13px;color:var(--suave);margin-bottom:10px">Quantidade de cada item usada por peça vendida${k === '_envio' ? ' (somado ao kit da categoria quando a venda é com envio)' : ''}.</p>${ins.map((i) => { const x = atual.find((y) => y.id === i.id); return `<div class="linha entre" style="padding:6px 0;border-bottom:1px solid var(--linha)"><span>${esc(i.nome)} <small style="color:var(--suave)">${brl(i.custo)}/un</small></span><input type="number" min="0" step="1" data-q="${i.id}" value="${x ? x.qtd : 0}" style="width:80px"></div>`; }).join('')}<p id="kTot" style="margin-top:10px;font-weight:600"></p>`,
+      botoes: [{ txt: 'Cancelar' }, { txt: 'Salvar kit', cls: 'btn-p', fn: (j) => { kits[k] = $$('[data-q]', j).map((x) => ({ id: x.dataset.q, qtd: Number(x.value) || 0 })).filter((x) => x.qtd > 0); LX.auditar('Kit de embalagem', nome); LX.salvar(); G.toast('Kit salvo — já vale nas próximas vendas e na precificação'); G.recarregar(); } }],
+      aoAbrir: (j) => { const t = () => { const v = $$('[data-q]', j).reduce((s, x) => s + (Number(x.value) || 0) * ((ins.find((i) => i.id === x.dataset.q) || {}).custo || 0), 0); $('#kTot', j).textContent = 'Custo do kit: ' + brl(v) + ' por peça'; }; $$('[data-q]', j).forEach((x) => x.oninput = t); t(); } });
+  }
+  function editarInsumo(id) {
+    const i = (LX.config.insumos || []).find((x) => x.id === id); if (!i) return; const s = LX.saldoInsumos().find((x) => x.id === id);
+    G.modal({ titulo: esc(i.nome), html: `<div class="fg"><div class="campo"><label>Nome</label><input name="nome" value="${esc(i.nome)}"></div><div class="campo"><label>Unidade</label><input name="unid" value="${esc(i.unid || 'un')}"></div><div class="campo"><label>Estoque mínimo (alerta)</label><input type="number" min="0" name="minimo" value="${i.minimo || 0}"></div><div class="campo"><label>Contagem real hoje ${G.i('Se contou e o número não bate (perda, uso em brinde), informe aqui: o sistema ajusta o saldo.')}</label><input type="number" min="0" name="contagem" placeholder="saldo atual ${LX.num(s.saldo)}"></div></div>`,
+      botoes: [{ txt: 'Cancelar' }, { txt: 'Salvar', cls: 'btn-p', fn: (j) => { const f = G.lerForm(j); i.nome = f.nome || i.nome; i.unid = f.unid || 'un'; i.minimo = Number(f.minimo) || 0; if (f.contagem !== '' && f.contagem != null && !isNaN(Number(f.contagem))) { i.comprado = LX.r2((Number(i.comprado) || 0) + (Number(f.contagem) - s.saldo)); LX.auditar('Ajuste de insumo', i.nome + ': ' + s.saldo + ' → ' + f.contagem); } LX.salvar(); G.toast('Salvo'); G.recarregar(); } }] });
+  }
+  // usado no PDV: kit padrão de cada item e edição rápida
+  G.kitDoItem = (cat, envio) => LX.kitDe(cat, envio);
+})();

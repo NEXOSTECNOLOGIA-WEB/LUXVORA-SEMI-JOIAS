@@ -71,6 +71,17 @@ O projeto tem 3 partes que trabalham juntas:
 
 Registro.br → compra o domínio → Netlify → **Domain management → Add domain** → seguir as instruções de DNS. O HTTPS é automático.
 
+## Parte H — Versão 1.4 (financeiro, insumos e notas fiscais)
+
+1. Suba os arquivos da versão no GitHub (como sempre) e espere o deploy da Netlify.
+2. **Regras do Firestore**: publique o `firestore.rules` novo (coleções `fechamentosMes` e `notas`, e insumos na configuração).
+3. **Mercado Pago → parcelamento** (já configurado em 10/12/2026): maquininha/Tap com "parcelado vendedor" ligado (a cada cobrança o sistema diz se é parcelado vendedor ou cliente); Checkout online em "parcelado cliente". O sistema calcula em quantas vezes a loja assume os juros em cada venda.
+4. **Notas fiscais (quando a conta no provedor existir)** — Netlify → Environment variables:
+   - `FOCUS_TOKEN` = token da API (painel da Focus NFe → Empresa → Tokens). Comece com o token de **homologação**.
+   - `FOCUS_AMBIENTE` = `homologacao` (testes) e depois `producao`.
+   - Trigger deploy. Em Notas fiscais o selo muda para "Emissor em teste".
+5. O certificado A1 e o CSC da NFC-e são enviados **direto no painel do provedor** — nunca no sistema nem no chat.
+
 ---
 
 ### O que já está protegido

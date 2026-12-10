@@ -8,6 +8,7 @@ import { getStore } from '@netlify/blobs';
 import crypto from 'node:crypto';
 import { fazerBackup } from '../lib/backup.mjs';
 import { conciliarPeriodo } from '../lib/conciliacao.mjs';
+import { focus, emissorConfigurado, ambiente } from '../lib/nf.mjs';
 import { LX, env, fb, falha, json, foto, gravarDiff, dadosDe, lista, equipe, iguais, mp, mpAtivo, aprovarPagamento, cancelarNoServidor, sincronizarOrder, DOMINIO_EMAIL, tokenConta, clienteDaConta, COLS } from '../lib/servidor.mjs';
 
 /* ---------- validação ---------- */
@@ -24,7 +25,7 @@ const podeSimular = () => simulado(); // com Mercado Pago ativo nunca se simula 
 
 function itensValidos(itens) {
   if (!Array.isArray(itens) || !itens.length || itens.length > 30) throw falha('Sacola inválida.');
-  return itens.map((i) => ({ produtoId: idSeguro(i.produtoId, 'pr_'), qtd: Math.max(1, Math.min(20, Math.floor(Number(i.qtd) || 1))), tamanho: opc(i.tamanho, 6), preco: i.preco }));
+  return itens.map((i) => ({ produtoId: idSeguro(i.produtoId, 'pr_'), qtd: Math.max(1, Math.min(20, Math.floor(Number(i.qtd) || 1))), tamanho: opc(i.tamanho, 6), preco: i.preco, semEmb: !!i.semEmb }));
 }
 
 /* carrega no núcleo só o que a venda precisa, dentro da transação */
@@ -108,7 +109,7 @@ async function perfilConta(fs, c) {
   const av = lista(await fs.collection('avisos').where('clienteId', '==', c.id).get()).filter((a) => a.status === 'aguardando');
   const pub = ['nome', 'whatsapp', 'email', 'aniversario', 'cep', 'endereco', 'numero', 'bairro', 'complemento', 'referencia', 'aro', 'cpf', 'marketing'];
   const perfil = {}; pub.forEach((k) => { perfil[k] = c[k] || (k === 'marketing' ? false : ''); });
-  return { cadastro: true, perfil, pedidos: ps.map((p) => Object.assign(resumoPedido(p), { criadoEm: p.criadoEm, certificados: certs.filter((x) => x.pedidoId === p.id).map((x) => x.codigo) })), avisos: av.map((a) => ({ produtoId: a.produtoId, produto: a.produto })), sacola: ((dadosDe(await fs.doc('sacolas/' + c.id).get()) || {}).itens || []).map((i) => ({ produtoId: i.produtoId, qtd: i.qtd, tamanho: i.tamanho || '' })) };
+  return { cadastro: true, perfil, pedidos: ps.map((p) => Object.assign(resumoPedido(p), { criadoEm: p.criadoEm, certificados: certs.filter((x) => x.pedidoId === p.id).map((x) => x.codigo), nf: p.nf && p.nf.status === 'autorizada' ? { numero: p.nf.numero || '', consolidada: !!p.nf.consolidada, danfeUrl: p.nf.consolidada ? '' : (p.nf.danfeUrl || '') } : null })), avisos: av.map((a) => ({ produtoId: a.produtoId, produto: a.produto })), sacola: ((dadosDe(await fs.doc('sacolas/' + c.id).get()) || {}).itens || []).map((i) => ({ produtoId: i.produtoId, qtd: i.qtd, tamanho: i.tamanho || '' })) };
 }
 
 /* conta principal: só ela cria/edita usuários e redefine senhas */
@@ -139,6 +140,19 @@ const ACOES = {
     LX.substituirDb({ cupons: lista(await fs.collection('cupons').where('codigo', '==', cod).limit(1).get()) }, true);
     const v = LX.validarCupom(cod, Math.max(0, Number(b.subtotal) || 0));
     return { ok: v.ok, desconto: v.desconto || 0, msg: v.msg, codigo: v.ok ? v.cupom.codigo : '' };
+  },
+
+  /* parcelas da sacola: até quantas vezes a loja assume os juros (depende do custo das peças, que só o servidor conhece) */
+  async parcelas(b) {
+    const { fs } = fb(); const itens = itensValidos(b.itens); const ids = [...new Set(itens.map((i) => i.produtoId))];
+    const prods = (await fs.getAll(...ids.map((id) => fs.doc('produtos/' + id)))).filter((x) => x.exists).map((x) => x.data());
+    const cod = opc(b.cupom, 30).toUpperCase().replace(/\s/g, '');
+    const cupons = cod ? lista(await fs.collection('cupons').where('codigo', '==', cod).limit(1).get()) : [];
+    LX.substituirDb({ config: dadosDe(await fs.doc('sistema/config').get()) || {}, produtos: prods, cupons }, true);
+    const sub = itens.reduce((s, i) => { const p = LX.achar('produtos', i.produtoId); return s + (p ? LX.precoAtual(p) * i.qtd : 0); }, 0);
+    const v = cod ? LX.validarCupom(cod, sub) : { ok: false }; const base = LX.r2(sub - (v.ok ? v.desconto : 0));
+    const rg = LX.regraDoCarrinho(itens.map((i) => ({ produtoId: i.produtoId, qtd: i.qtd })), base, 'online');
+    return { base, semJuros: rg.semJuros, vendedorAte: rg.vendedorAte, opcoes: rg.opcoes.map((o) => ({ n: o.n, semJuros: o.semJuros, jurosMP: o.jurosMP, total: o.total, parcela: o.parcela, acrescimo: o.acrescimo })) };
   },
 
   async checkout(b, req) {
@@ -250,7 +264,9 @@ const ACOES = {
     if (p.pagamento.status === 'aprovado') return { pedido: resumoPedido(p), pago: true };
     if (p.status === 'cancelado' || p.link.expira < LX.agoraISO()) throw falha('Este link expirou. Peça um novo para a loja.', 410);
     const cfg = dadosDe(await fs.doc('publico/config').get()) || {};
-    return { pedido: resumoPedido(p), cliente: (p.cliente.nome || '').split(' ')[0], email: p.cliente.email || '', loja: (cfg.marca && cfg.marca.nome) || 'LUXVORA', parcelas: { max: (cfg.pagamento && cfg.pagamento.parcelasMax) || 6, semJuros: (cfg.pagamento && cfg.pagamento.parcelasSemJuros) || 3, minima: (cfg.pagamento && cfg.pagamento.parcelaMinima) || 40 } };
+    LX.substituirDb({ config: dadosDe(await fs.doc('sistema/config').get()) || {} }, true);
+    const baseL = LX.r2(p.total - (Number(p.acrescimo) || 0)); const rgL = LX.regraDoCarrinho(p.itens, baseL, 'online');
+    return { pedido: resumoPedido(Object.assign({}, p, { total: baseL })), opcoes: rgL.opcoes, cliente: (p.cliente.nome || '').split(' ')[0], email: p.cliente.email || '', loja: (cfg.marca && cfg.marca.nome) || 'LUXVORA', parcelas: { max: (cfg.pagamento && cfg.pagamento.parcelasMax) || 6, semJuros: (cfg.pagamento && cfg.pagamento.parcelasSemJuros) || 3, minima: (cfg.pagamento && cfg.pagamento.parcelaMinima) || 40 } };
   },
   async 'link.pagar'(b, req) {
     const { fs } = fb(); const id = idSeguro(b.id, 'pd_'); const p = dadosDe(await fs.doc('pedidos/' + id).get());
@@ -260,11 +276,67 @@ const ACOES = {
     const metodo = b.metodo === 'credito' ? 'credito' : 'pix'; const cartao = b.cartao || null;
     if (metodo === 'credito' && !simulado() && !(cartao && cartao.token)) throw falha('Dados do cartão ausentes.');
     const mail = email(b.email || p.cliente.email, !simulado());
-    const parcelas = Math.max(1, Math.min(12, Math.floor(Number((cartao && cartao.installments) || 1)) || 1));
+    const parcelas = metodo === 'credito' ? Math.max(1, Math.min(12, Math.floor(Number((cartao && cartao.installments) || b.parcelas || 1)) || 1)) : 1;
     LX.substituirDb({ config: dadosDe(await fs.doc('sistema/config').get()) || {} }, true);
-    await fs.doc('pedidos/' + id).set({ pagamento: { metodo, parcelas, email: mail } }, { merge: true });
+    // juros do parcelamento: recalcula o total para o número de parcelas escolhido pela cliente
+    const baseP = LX.r2(p.total - (Number(p.acrescimo) || 0)); const rgP = LX.regraDoCarrinho(p.itens, baseP, 'online');
+    const acr = metodo === 'credito' ? LX.acrescimoParcelas(baseP, parcelas, rgP.semJuros, 'online') : 0; const novoTotal = LX.r2(baseP + acr);
+    const patch = { pagamento: { metodo, parcelas, email: mail, semJuros: parcelas <= rgP.semJuros, jurosCliente: parcelas > rgP.vendedorAte, canal: 'online' } };
+    if (novoTotal !== p.total) { patch.total = novoTotal; patch.acrescimo = acr; p.total = novoTotal; p.acrescimo = acr; }
+    await fs.doc('pedidos/' + id).set(patch, { merge: true });
     p.pagamento.metodo = metodo; p.pagamento.parcelas = parcelas;
     return iniciarPagamento(p, { metodo, parcelas, cartao, email: mail, nome: p.cliente.nome }, req);
+  },
+
+  /* ================= NOTAS FISCAIS (emissão pela API, com o OK da equipe) ================= */
+  async 'nf.estado'(b, req) { await equipe(req, ['notas', 'fiscal', 'pedidos']); return { configurado: emissorConfigurado(), ambiente: ambiente(), provedor: 'Focus NFe' }; },
+  async 'nf.emitir'(b, req) {
+    const eu = await equipe(req, ['notas', 'fiscal']); const { fs } = fb();
+    const cfg = dadosDe(await fs.doc('sistema/config').get()) || {};
+    let pedidos = []; let consolidada = false; let mes = '';
+    if (b.pedidoId) { const p = dadosDe(await fs.doc('pedidos/' + idSeguro(b.pedidoId, 'pd_')).get()); if (!p) throw falha('Venda não encontrada.', 404); pedidos = [p]; }
+    else if (/^\d{4}-\d{2}$/.test(String(b.mes || ''))) {
+      consolidada = true; mes = b.mes;
+      const pagos = lista(await fs.collection('pedidos').where('pagamento.status', '==', 'aprovado').get()).filter((p) => (p.pagamento.pagoEm || p.criadoEm || '').slice(0, 7) === mes && p.status !== 'cancelado');
+      const ids = [...new Set(pagos.map((p) => p.clienteId).filter(Boolean))]; const clis = ids.length ? (await fs.getAll(...ids.map((id) => fs.doc('clientes/' + id)))).filter((x) => x.exists).map((x) => x.data()) : [];
+      LX.substituirDb({ config: cfg, clientes: clis, pedidos: pagos }, true);
+      pedidos = pagos.filter((p) => LX.situacaoNF(p) === 'consolidar');
+      if (Array.isArray(b.pedidoIds)) { const so = new Set(b.pedidoIds); pedidos = pedidos.filter((p) => so.has(p.id)); }
+    } else throw falha('Informe a venda ou o mês.');
+    if (!pedidos.length) throw falha('Nenhuma venda pendente de nota.');
+    for (const p of pedidos) { if (p.pagamento.status !== 'aprovado') throw falha(`A venda #${p.numero} ainda não está paga.`); if (p.status === 'cancelado') throw falha(`A venda #${p.numero} foi cancelada.`); if (p.nf && ['autorizada', 'processando'].includes(p.nf.status)) throw falha(`A venda #${p.numero} já tem nota ${p.nf.status === 'processando' ? 'em processamento' : 'autorizada'}.`, 409); }
+    const pids = [...new Set(pedidos.flatMap((p) => p.itens.map((i) => i.produtoId)))]; const prods = (await fs.getAll(...pids.map((id) => fs.doc('produtos/' + id)))).filter((x) => x.exists).map((x) => x.data());
+    const cids = consolidada ? [] : [pedidos[0].clienteId].filter(Boolean); const clis = cids.length ? (await fs.getAll(...cids.map((id) => fs.doc('clientes/' + id)))).filter((x) => x.exists).map((x) => x.data()) : [];
+    LX.substituirDb({ config: cfg, produtos: prods, clientes: clis, pedidos }, true);
+    const nf = LX.montarNF(pedidos, { consolidada, mes });
+    if (nf.erros.length) throw falha('Corrija antes de emitir: ' + nf.erros.join(' '), 400);
+    const ref = 'lx' + (consolidada ? 'm' + mes.replace('-', '') : 'p' + pedidos[0].numero) + 't' + Date.now().toString(36);
+    const nota = { id: 'nf_' + ref, ref, tipo: consolidada ? 'consolidada' : 'individual', modelo: nf.modelo, ambiente: ambiente(), mes: consolidada ? mes : (pedidos[0].pagamento.pagoEm || pedidos[0].criadoEm).slice(0, 7), pedidoIds: nf.pedidoIds, clienteId: consolidada ? '' : pedidos[0].clienteId || '', cliente: consolidada ? 'Consumidor final (consolidada)' : pedidos[0].cliente.nome, valor: nf.total, status: 'processando', criadoEm: LX.agoraISO(), por: eu.nome };
+    const marcar = async (dados) => { const bt = fs.batch(); nf.pedidoIds.forEach((id) => bt.set(fs.doc('pedidos/' + id), { nf: Object.assign({ notaId: nota.id, consolidada, status: dados.status, numero: dados.numero || '', chave: dados.chave || '', data: (dados.emitidaEm || LX.agoraISO()).slice(0, 10), danfeUrl: dados.danfeUrl || '' }) }, { merge: true })); bt.set(fs.doc('notas/' + nota.id), Object.assign(nota, dados)); await bt.commit(); };
+    await marcar({ status: 'processando' }); // trava: evita nota em dobro
+    let r; try { r = await focus.emitir(nf.modelo, ref, nf.payload); }
+    catch (e) { await marcar({ status: 'erro', mensagem: e.message.slice(0, 400) }); await auditar(fs, eu.nome, 'Nota fiscal — erro', `${nota.cliente} · ${e.message.slice(0, 120)}`); throw e; }
+    const dados = Object.assign({}, r, r.status === 'autorizada' ? { emitidaEm: LX.agoraISO() } : {});
+    await marcar(dados);
+    await auditar(fs, eu.nome, 'Nota fiscal ' + (r.status === 'autorizada' ? 'emitida' : r.status), `${nota.tipo} · ${nota.cliente} · ${LX.brl(nota.valor)}${r.numero ? ' · nº ' + r.numero : ''}`);
+    return nota;
+  },
+  async 'nf.status'(b, req) {
+    await equipe(req, ['notas', 'fiscal', 'pedidos']); const { fs } = fb();
+    const n = dadosDe(await fs.doc('notas/' + String(b.notaId || '').replace(/[^a-z0-9_]/gi, '')).get()); if (!n) throw falha('Nota não encontrada.', 404);
+    if (!['processando', 'autorizada'].includes(n.status)) return n;
+    const r = await focus.consultar(n.modelo, n.ref); const dados = Object.assign({}, r, r.status === 'autorizada' && !n.emitidaEm ? { emitidaEm: LX.agoraISO() } : {});
+    const bt = fs.batch(); bt.set(fs.doc('notas/' + n.id), dados, { merge: true }); (n.pedidoIds || []).forEach((id) => bt.set(fs.doc('pedidos/' + id), { nf: { notaId: n.id, consolidada: n.tipo === 'consolidada', status: r.status, numero: r.numero || '', chave: r.chave || '', data: (dados.emitidaEm || n.emitidaEm || LX.agoraISO()).slice(0, 10), danfeUrl: r.danfeUrl || '' } }, { merge: true })); await bt.commit();
+    return Object.assign(n, dados);
+  },
+  async 'nf.cancelar'(b, req) {
+    const eu = await equipe(req, ['notas', 'fiscal']); const { fs } = fb();
+    const n = dadosDe(await fs.doc('notas/' + String(b.notaId || '').replace(/[^a-z0-9_]/gi, '')).get()); if (!n) throw falha('Nota não encontrada.', 404);
+    const just = txt(b.justificativa, 15, 255, 'Justificativa (mínimo 15 letras)');
+    if (n.status === 'autorizada') { const r = await focus.cancelar(n.modelo, n.ref, just); if (r.status !== 'cancelada') throw falha('O cancelamento não foi aceito: ' + (r.mensagem || r.status), 409); }
+    const bt = fs.batch(); bt.set(fs.doc('notas/' + n.id), { status: 'cancelada', canceladaEm: LX.agoraISO(), justificativa: just, canceladaPor: eu.nome }, { merge: true }); (n.pedidoIds || []).forEach((id) => bt.set(fs.doc('pedidos/' + id), { nf: { notaId: n.id, status: 'cancelada', numero: n.numero || '', chave: n.chave || '' } }, { merge: true })); await bt.commit();
+    await auditar(fs, eu.nome, 'Nota fiscal cancelada', `${n.cliente} · nº ${n.numero || '—'} · ${just}`);
+    return { ok: true };
   },
 
   /* ================= AVALIAÇÕES ================= */
@@ -335,7 +407,12 @@ const ACOES = {
     const corpo = { type: 'point', external_reference: p.id, expiration_time: 'PT15M', description: `${(cfg.marca && cfg.marca.nome) || 'LUXVORA'} venda ${p.numero}`.slice(0, 150),
       transactions: { payments: [{ amount: Number(p.total).toFixed(2) }] },
       config: { point: { terminal_id: terminal, print_on_terminal: pt.imprimir ? 'seller_ticket' : 'no_ticket' }, payment_method: { default_type: metodo === 'debito' ? 'debit_card' : metodo === 'pix' ? 'qr' : 'credit_card' } } };
-    const o = await mp('POST', '/v1/orders', corpo, crypto.randomUUID());
+    // parcelado: o valor já vem com o acréscimo calculado pelo sistema; a maquininha não soma juros de novo (custo do lado da loja)
+    const nParc = metodo === 'credito' ? Math.max(1, Math.min(12, Number(p.pagamento.parcelas) || 1)) : 1;
+    if (nParc > 1) Object.assign(corpo.config.payment_method, { default_installments: nParc, installments_cost: p.pagamento.jurosCliente ? 'buyer' : 'seller' });
+    let o;
+    try { o = await mp('POST', '/v1/orders', corpo, crypto.randomUUID()); }
+    catch (e) { if (nParc > 1 && e.httpStatus === 400) { delete corpo.config.payment_method.default_installments; delete corpo.config.payment_method.installments_cost; o = await mp('POST', '/v1/orders', corpo, crypto.randomUUID()); } else throw e; }
     await fs.doc('pedidos/' + id).update({ 'pagamento.point': { orderId: o.id, terminal, status: o.status || 'created', metodo, criadoEm: LX.agoraISO(), por: eu.nome } });
     await auditar(fs, eu.nome, 'Cobrança enviada à maquininha', `#${p.numero} · ${LX.brl(p.total)}`);
     return { ok: true, orderId: o.id, status: o.status || 'created' };
@@ -359,6 +436,26 @@ const ACOES = {
     return { ok: true };
   },
   /* Tap (aproximação no celular pelo app do Mercado Pago): acha o pagamento aprovado com o mesmo valor feito depois da venda */
+  /* taxas reais: média das vendas aprovadas (90 dias) por forma e nº de parcelas; completa com a tabela de parcelamento do Mercado Pago */
+  async 'mp.taxas'(b, req) {
+    await equipe(req, ['config']); if (!mpAtivo()) throw falha('Mercado Pago não está ligado (MP_ACCESS_TOKEN).', 400);
+    const fim = new Date(); const ini = new Date(Date.now() - 90 * 864e5);
+    const grupos = {}; let off = 0;
+    for (let pag = 0; pag < 6; pag++) {
+      const r = await mp('GET', `/v1/payments/search?sort=date_created&criteria=desc&range=date_created&begin_date=${encodeURIComponent(ini.toISOString())}&end_date=${encodeURIComponent(fim.toISOString())}&status=approved&limit=100&offset=${off}`);
+      const rs = r.results || []; rs.forEach((x) => { const tipo = x.payment_type_id === 'credit_card' ? 'credito' : x.payment_type_id === 'debit_card' ? 'debito' : x.payment_method_id === 'pix' || x.payment_type_id === 'bank_transfer' ? 'pix' : null; if (!tipo || !(x.transaction_amount > 0)) return; const k = tipo === 'credito' ? 'c' + (x.installments || 1) : tipo; const fee = (x.fee_details || []).reduce((a, f) => a + (Number(f.amount) || 0), 0); const g = grupos[k] = grupos[k] || { n: 0, fee: 0, val: 0 }; g.n++; g.fee += fee; g.val += x.transaction_amount; });
+      if (rs.length < 100) break; off += 100;
+    }
+    const pctG = (k) => (grupos[k] && grupos[k].val ? Math.round(grupos[k].fee / grupos[k].val * 10000) / 100 : null);
+    const taxas = {}; for (let n = 1; n <= 12; n++) { const v = pctG('c' + n); if (v != null) taxas[n] = v; }
+    try {
+      const t = await mp('GET', '/v1/payment_methods/installments?amount=200&payment_method_id=master'); const pc = ((t && t[0]) || {}).payer_costs || [];
+      const base = taxas[1] != null ? taxas[1] : null; pc.forEach((x) => { if (taxas[x.installments] == null && Number(x.installment_rate) > 0 && base != null) taxas[x.installments] = Math.round((base + Number(x.installment_rate)) * 100) / 100; });
+    } catch (e) { /* tabela indisponível: fica só a média real */ }
+    const metodos = { debito: pctG('debito'), pix: pctG('pix'), credito: taxas[1] != null ? taxas[1] : null };
+    const n = Object.values(grupos).reduce((a, g) => a + g.n, 0);
+    return { taxas, metodos, vendas: n, msg: n ? `Taxas atualizadas com ${n} pagamento(s) dos últimos 90 dias` : 'Ainda não há pagamentos suficientes — mantidas as taxas estimadas' };
+  },
   async 'mp.localizar'(b, req) {
     const eu = await equipe(req, ['pdv', 'pedidos']); const { fs } = fb();
     if (!mpAtivo()) throw falha('Mercado Pago não está ligado (sem MP_ACCESS_TOKEN).', 400);
@@ -532,7 +629,7 @@ const ACOES = {
   async venda(b, req) {
     const u = await equipe(req, 'pdv'); const { fs } = fb();
     const podePreco = u.papel === 'dona' || (u.mods || []).includes('config');
-    const itens = itensValidos(b.itens).map((i) => ({ produtoId: i.produtoId, qtd: i.qtd, tamanho: i.tamanho, preco: podePreco && i.preco != null ? Math.max(0, Number(i.preco) || 0) : undefined }));
+    const itens = itensValidos(b.itens).map((i) => ({ produtoId: i.produtoId, qtd: i.qtd, tamanho: i.tamanho, preco: podePreco && i.preco != null ? Math.max(0, Number(i.preco) || 0) : undefined, semEmb: i.semEmb }));
     const cli = { nome: txt(b.cliente && b.cliente.nome, 2, 80, 'Nome da cliente'), whatsapp: opc(b.cliente.whatsapp, 20), email: email(b.cliente.email, false), consentimento: !!b.cliente.consentimento };
     const foneCli = LX.soDigitos(cli.whatsapp);
     const ent = b.entrega || {}; const tipo = ['imediata', 'retirada', 'visita'].includes(ent.tipo) ? ent.tipo : 'imediata';

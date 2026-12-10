@@ -49,6 +49,7 @@
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', baixar: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>', editar: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', lixo: '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/>',
     wa: '<path d="M21 12a9 9 0 0 1-13.2 8L3 21l1.1-4.6A9 9 0 1 1 21 12z"/>', olho: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     brilho: '<path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+    saude: '<path d="M3 12h4l2-5 4 10 2-5h6"/>', fechamento: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M8 14l2.5 2.5L16 12"/>', insumos: '<path d="M4 8l8-4 8 4v9l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v9"/>', notas: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h6M10 17h6M10 9h2"/>', cofre: '<rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="12" cy="12.5" r="3"/><path d="M12 9.5v-1M7 20v1.5M17 20v1.5"/>',
     imprimir: '<path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z"/>', copiar: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>'
   };
   G.ico = (n, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${P[n] || P.produtos}</svg>`;
@@ -302,6 +303,7 @@
     if (G.pode('estoque')) LX.produtosAtivos().filter((p) => (p.estoque || 0) <= (p.estoqueMinimo ?? LX.config.regras.estoqueMinimo)).slice(0, 8).forEach((p) => a.push({ ic: '📦', t: 'Estoque baixo: ' + p.nome, s: 'Saldo ' + (p.estoque || 0), ir: '#/estoque' }));
     if (G.pode('financeiro')) LX.db.lancamentos.filter((l) => l.status === 'pendente' && (l.vencimento || l.data) <= LX.addDias(LX.hojeISO(), 3)).forEach((l) => a.push({ ic: l.tipo === 'despesa' ? '💸' : '💰', t: (l.tipo === 'despesa' ? 'Conta a pagar: ' : 'A receber: ') + l.descricao, s: brl(l.valor) + ' · vence ' + LX.dataBR(l.vencimento || l.data), ir: '#/financeiro' }));
     if (usuario.papel === 'dona') (LX.db.alertas || []).filter((x) => !x.lido).forEach((x) => a.push(x.tipo === 'pix' ? { ic: '⚠️', t: 'Pix do site fora do ar', s: x.desc || '', ir: '#/config', alerta: x.id } : x.tipo === 'conciliacao' ? { ic: '🔄', t: 'Conciliação Mercado Pago', s: (x.desc || '') + ' · ' + LX.dataHoraBR(x.ts), ir: '#/caixa', alerta: x.id } : { ic: '🔐', t: `${x.usuario} entrou de um aparelho novo`, s: (x.desc || '') + ' · ' + LX.dataHoraBR(x.ts), ir: '#/usuarios', alerta: x.id }));
+    if (G.alertasFiscais) { try { G.alertasFiscais().forEach((x) => a.push(x)); } catch (e) { console.warn(e); } }
     if (G.pode('pedidos') && G.sacolasAbertas) { const n = G.sacolasAbertas().filter((x) => !x.contatadoEm && Date.now() - new Date(x.atualizadoEm).getTime() > 30 * 60000 && Date.now() - new Date(x.atualizadoEm).getTime() < 3 * 864e5).length; if (n) a.push({ ic: '🛍️', t: `${n} cliente(s) com peças na sacola sem finalizar`, s: 'Chame no WhatsApp — às vezes ficou só uma dúvida', ir: '#/pedidos' }); }
     if (G.pode('avaliacoes')) { const n = (LX.db.avaliacoes || []).filter((v) => v.status === 'pendente').length; if (n) a.push({ ic: '⭐', t: `${n} avaliação(ões) de cliente para aprovar`, s: 'Aparecem na vitrine depois que você aprova', ir: '#/avaliacoes' }); }
     if ((G.pode('caixa')) && new Date().getHours() >= 18 && !(LX.db.fechamentos || []).some((f) => f.data === LX.hojeISO()) && LX.db.pedidos.some((p) => p.pagamento.status === 'aprovado' && LX.hojeISO(new Date(p.pagamento.pagoEm || p.criadoEm)) === LX.hojeISO())) a.push({ ic: '🧮', t: 'Caixa de hoje ainda não foi fechado', s: 'Confira o dinheiro e feche o dia', ir: '#/caixa' });
@@ -372,7 +374,27 @@
 
   /* tabelas viram cartões no celular: cada célula ganha o nome da coluna */
   function rotularTabelas() { $$('table.tbl').forEach((t) => { const hs = $$('thead th', t).map((th) => th.textContent.trim()); if (!hs.length) return; t.classList.add('cartoes'); $$('tbody tr', t).forEach((tr) => { let i = 0; [...tr.children].forEach((td) => { if (!td.hasAttribute('data-r')) td.setAttribute('data-r', td.colSpan > 1 ? '' : (hs[i] || '')); i += td.colSpan || 1; }); }); }); }
-  let rotT = 0; new MutationObserver(() => { cancelAnimationFrame(rotT); rotT = requestAnimationFrame(rotularTabelas); }).observe(document.body, { childList: true, subtree: true });
+  /* explicações discretas: textos de ajuda viram um ⓘ que abre ao tocar (as telas ficam limpas) */
+  G.i = (txt) => `<button type="button" class="ii" aria-label="Explicação" data-tip="${esc(txt)}">i</button>`;
+  function recolherAjudas() {
+    $$('p.ajuda, span.ajuda, small.ajuda, div.ajuda, .info-t.dica, .aviso-t.dica').forEach((el) => {
+      if (el.dataset.ii || !el.textContent.trim()) return; el.dataset.ii = '1';
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'ii'; b.textContent = 'i'; b.setAttribute('aria-label', 'Explicação'); b.dataset.html = el.innerHTML;
+      el.replaceWith(b);
+    });
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('.ii'); const ab = $('#iiPop');
+    if (!b) { if (ab && !e.target.closest('#iiPop')) ab.remove(); return; }
+    e.preventDefault(); e.stopPropagation(); if (ab) { const mesmo = ab._dono === b; ab.remove(); if (mesmo) return; }
+    const pop = document.createElement('div'); pop.id = 'iiPop'; pop.className = 'ii-pop'; pop._dono = b;
+    if (b.dataset.html) pop.innerHTML = b.dataset.html; else pop.textContent = b.dataset.tip || '';
+    document.body.appendChild(pop); const r = b.getBoundingClientRect(); const w = Math.min(320, innerWidth - 24); pop.style.width = w + 'px';
+    pop.style.left = Math.max(12, Math.min(innerWidth - w - 12, r.left + r.width / 2 - w / 2)) + 'px';
+    const h = pop.offsetHeight; pop.style.top = (r.bottom + 8 + h > innerHeight ? Math.max(8, r.top - h - 8) : r.bottom + 8) + scrollY + 'px';
+  }, true);
+  addEventListener('scroll', () => { const ab = $('#iiPop'); if (ab) ab.remove(); }, { passive: true, capture: true });
+  let rotT = 0; new MutationObserver(() => { cancelAnimationFrame(rotT); rotT = requestAnimationFrame(() => { rotularTabelas(); recolherAjudas(); }); }).observe(document.body, { childList: true, subtree: true });
   G.iniciar = function () {
     LX.aplicarMarca();
     if (NV()) { const off = Nuvem.aoAutenticar((fu) => { off(); if (fu) entrarNuvem().catch((e) => { console.error(e); telaLogin('Não foi possível carregar os dados. Tente novamente.'); }); else telaLogin(); }); return; }

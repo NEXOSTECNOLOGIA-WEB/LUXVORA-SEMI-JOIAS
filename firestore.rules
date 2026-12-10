@@ -24,7 +24,7 @@ service cloud.firestore {
     function criaPeca() { return pode('produtos') || pode('compras'); }
 
     // ---------- públicos ----------
-    match /publico/{doc} { allow read: if true; allow write: if pode('config'); }
+    match /publico/{doc} { allow read: if true; allow write: if pode('config') || (pode('insumos') && request.resource.data.diff(resource.data).affectedKeys().size() == 0); }
     match /catalogo/{id} { allow read: if true; allow create: if criaPeca(); allow update: if editaPeca(); allow delete: if pode('produtos'); }
     match /certificados/{codigo} {
       allow get: if true;                     // conferir pelo código
@@ -35,7 +35,7 @@ service cloud.firestore {
 
     // ---------- equipe ----------
     match /usuarios/{uid} { allow read: if equipe(); allow write: if false; }   // só o servidor
-    match /sistema/config { allow read: if equipe(); allow write: if pode('config'); }
+    match /sistema/config { allow read: if equipe(); allow write: if pode('config') || (pode('insumos') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['insumos', 'kits'])); }   // embalagens: quem cuida dos insumos mexe só nelas
     match /sistema/seq    { allow read: if equipe(); allow write: if dona() || (pode('compras') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['compra'])); }
     match /sistema/acoes  { allow read, write: if equipe(); }
     match /sistema/{outro} { allow read: if equipe(); allow write: if dona(); }
@@ -57,6 +57,8 @@ service cloud.firestore {
     match /avaliacoes/{id}   { allow read: if equipe(); allow update, delete: if pode('avaliacoes'); allow create: if false; }   // cliente envia pelo servidor
     match /depoimentos/{id}  { allow read: if true; allow write: if pode('avaliacoes'); }   // avaliações aprovadas (vitrine)
     match /fechamentos/{id}  { allow read, create, update: if pode('caixa') || pode('financeiro'); allow delete: if dona(); }
+    match /fechamentosMes/{id} { allow read, create, update: if pode('fechamento') || pode('financeiro'); allow delete: if dona(); }   // fechamento mensal (caixinhas e retiradas)
+    match /notas/{id}        { allow read: if pode('notas') || pode('fiscal') || pode('pedidos'); allow write: if false; }   // notas fiscais: só o servidor emite e grava
     match /sacolas/{id}      { allow read: if equipe(); allow update: if equipe() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['contatadoEm', 'contatadoPor']); allow delete: if pode('pedidos'); allow create: if false; }   // sacola da cliente: o servidor grava
     match /segredos/{id}     { allow read, write: if false; }   // códigos da verificação em duas etapas: só o servidor
     match /auditoria/{id}    { allow read: if pode('auditoria'); allow create: if equipe(); allow update, delete: if false; }

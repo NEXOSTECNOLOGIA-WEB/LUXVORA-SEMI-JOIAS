@@ -51,9 +51,9 @@
   N.certificado = async (cod) => { const d = await fs.doc('certificados/' + String(cod).trim().toUpperCase()).get(); return d.exists ? d.data() : null; };
 
   /* ================= GESTÃO ================= */
-  const COLS = ['usuarios', 'produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'lancamentos', 'movimentos', 'cupons', 'certificados', 'posts', 'conversas', 'auditoria', 'leads', 'compras', 'avisos', 'alertas', 'avaliacoes', 'fechamentos', 'depoimentos', 'sacolas'];
+  const COLS = ['usuarios', 'produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'lancamentos', 'movimentos', 'cupons', 'certificados', 'posts', 'conversas', 'auditoria', 'leads', 'compras', 'avisos', 'alertas', 'avaliacoes', 'fechamentos', 'depoimentos', 'sacolas', 'fechamentosMes', 'notas'];
   const LIMITE = { auditoria: ['ts', 600], movimentos: ['ts', 1500], conversas: ['criadoEm', 300] };
-  const APAGAVEIS = ['produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'cupons', 'lancamentos', 'posts', 'certificados', 'leads', 'compras', 'avisos', 'alertas', 'avaliacoes', 'fechamentos', 'depoimentos', 'sacolas'];
+  const APAGAVEIS = ['produtos', 'fornecedores', 'clientes', 'pedidos', 'agenda', 'cupons', 'lancamentos', 'posts', 'certificados', 'leads', 'compras', 'avisos', 'alertas', 'avaliacoes', 'fechamentos', 'depoimentos', 'sacolas', 'fechamentosMes'];
   const DOCS = { config: 'sistema/config', seq: 'sistema/seq', acoesFeitas: 'sistema/acoes' };
   const idDe = (c, x) => (c === 'certificados' ? (x.id || x.codigo) : x.id);
   let dados = {}; let servidor = {}; let ultimo = {}; let cancelar = []; let fila = Promise.resolve(); let tNotif;
