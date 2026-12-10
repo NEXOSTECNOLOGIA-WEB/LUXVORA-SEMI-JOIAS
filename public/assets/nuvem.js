@@ -15,6 +15,23 @@
   Object.defineProperty(N, 'mpPublicKey', { get: () => C.mpPublicKey || (LX.config.pagamento && LX.config.pagamento.mpPublicKey) || '' });
   function carregarMP() { if (!N.mpPublicKey || window.MercadoPago || document.getElementById('sdkMP')) return; const s = document.createElement('script'); s.id = 'sdkMP'; s.src = 'https://sdk.mercadopago.com/js/v2'; document.head.appendChild(s); }
 
+  /* ---------- log de erros: manda para o servidor (Auditoria → Erros do sistema) ---------- */
+  (function () {
+    const vistos = new Set(); let enviados = 0;
+    const origem = /gestao/.test(location.pathname) ? 'gestao' : 'vitrine';
+    const semSegredo = (u) => String(u || '').replace(/([?&](t|oobCode|token|apiKey|code)=)[^&#]+/gi, '$1***');
+    N.reportarErro = function (msg, stack, local, extra) {
+      try {
+        const m = String(msg || '').slice(0, 500); if (!m || /ResizeObserver loop|^Script error\.?$/i.test(m)) return;
+        const k = m + '|' + (local || ''); if (vistos.has(k) || enviados >= 8) return; vistos.add(k); enviados++;
+        const u = window.G && G.usuario ? G.usuario() : null;
+        N.api('erros.registrar', { origem, mensagem: m, stack: String(stack || '').slice(0, 4000), local: String(local || '').slice(0, 200), tela: origem === 'gestao' ? (location.hash || '#/') : semSegredo(location.pathname + location.search), versao: window.LX && LX.VERSAO, usuario: u ? (u.tecnico ? 'Suporte técnico' : u.nome) : '', dados: extra ? String(extra).slice(0, 1500) : '' }).catch(() => {});
+      } catch (e) { /* nunca atrapalha a tela */ }
+    };
+    addEventListener('error', (e) => { if (e.target && e.target !== window) return; N.reportarErro(e.message, e.error && e.error.stack, String(e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno); });
+    addEventListener('unhandledrejection', (e) => { const r = e.reason || {}; if (r && r.status && r.status < 500) return; N.reportarErro(r.message || String(r), r.stack, 'promessa sem tratamento'); });
+  })();
+
   /* ---------- utilidades ---------- */
   const estavel = (v) => { if (Array.isArray(v)) return '[' + v.map(estavel).join(',') + ']'; if (v && typeof v === 'object') return '{' + Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => JSON.stringify(k) + ':' + estavel(v[k])).join(',') + '}'; return JSON.stringify(v === undefined ? null : v); };
   const limpo = (x) => JSON.parse(JSON.stringify(x));
@@ -128,7 +145,7 @@
     }
   }
   function erroGravar(e) {
-    console.error('Falha ao salvar na nuvem', e);
+    console.error('Falha ao salvar na nuvem', e); N.reportarErro('Falha ao salvar na nuvem: ' + ((e && (e.code || e.message)) || 'desconhecida'), e && e.stack, 'gravação (nuvem.js)');
     const msg = e && e.code === 'permission-denied' ? 'Você não tem permissão para esta alteração — ela foi desfeita.' : 'Não foi possível salvar na nuvem. Verifique a internet — a alteração foi desfeita.';
     if (window.G && G.toast) G.toast(msg, 'er'); else alert(msg);
     Object.keys(servidor).forEach((k) => { ultimo[k] = servidor[k] instanceof Map ? new Map(servidor[k]) : servidor[k]; });
@@ -145,7 +162,7 @@
   N.conta = {
     perfil: null, ouvintes: [],
     iniciar() {
-      if (N.contaAuth) return; const app = firebase.initializeApp(C.firebase, 'conta'); N.contaAuth = app.auth();
+      if (N.contaAuth) return; const app = firebase.initializeApp(C.firebase, 'conta'); N.contaAuth = app.auth(); N.contaAuth.languageCode = 'pt-BR';
       N.contaAuth.onAuthStateChanged(async (u) => { N.conta.perfil = null; if (u) { try { const r = await N.api('conta.perfil'); N.conta.perfil = r.cadastro ? r : { cadastro: false }; } catch (e) { N.conta.perfil = { cadastro: false, erro: e.message }; } } N.conta.ouvintes.forEach((f) => f(N.conta.perfil)); });
     },
     aoMudar(f) { N.conta.ouvintes.push(f); },
@@ -160,8 +177,21 @@
     async completar(dados) { const r = await N.api('conta.registrar', dados); N.conta.perfil = r; N.conta.ouvintes.forEach((f) => f(r)); return r; },
     async atualizar(dados) { const r = await N.api('conta.atualizar', dados); N.conta.perfil = r; return r; },
     async recarregar() { const r = await N.api('conta.perfil'); N.conta.perfil = r; return r; },
-    async recuperar(email) { try { await N.contaAuth.sendPasswordResetEmail(String(email).trim()); } catch (e) { if (e.code !== 'auth/user-not-found') throw erroAuth(e); } },
+    async recuperar(email) {
+      const em = String(email).trim(); const volta = { url: location.origin + '/?entrar=1' };
+      try { const r = await N.api('conta.senha', { email: em }); if (r && r.ok) return; } catch (e) { if (e.status && e.status < 500) throw e; } // e-mail com a marca (servidor); se não houver, usa o envio padrão
+      try { await N.contaAuth.sendPasswordResetEmail(em, volta); } catch (e) {
+        if (e.code === 'auth/user-not-found') return;
+        if (/continue-uri|unauthorized-domain|invalid-continue/.test(e.code || '')) { try { await N.contaAuth.sendPasswordResetEmail(em); return; } catch (x) { if (x.code === 'auth/user-not-found') return; throw erroAuth(x); } }
+        throw erroAuth(e);
+      }
+    },
     async trocarSenha(atual, nova) { const u = N.contaAuth.currentUser; try { await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, atual)); await u.updatePassword(nova); } catch (e) { throw erroAuth(e); } },
+    async codigoSenha(oob) { N.conta.iniciar(); try { return await N.contaAuth.verifyPasswordResetCode(oob); } catch (e) { throw new Error('Este link expirou ou já foi usado. Peça um novo em "Esqueci minha senha".'); } },
+    async novaSenha(oob, senha) {
+      if (!senha || senha.length < 8 || !/[a-z]/i.test(senha) || !/\d/.test(senha)) throw new Error('Senha: mínimo 8 caracteres, com letras e números.');
+      N.conta.iniciar(); try { await N.contaAuth.confirmPasswordReset(oob, senha); } catch (e) { throw new Error(e.code === 'auth/weak-password' ? 'Senha fraca: use 8+ caracteres com letras e números.' : 'Este link expirou ou já foi usado. Peça um novo em "Esqueci minha senha".'); }
+    },
     async sair() { await N.contaAuth.signOut(); N.conta.perfil = null; },
     async excluir() { await N.api('conta.excluir'); await N.contaAuth.signOut().catch(() => {}); N.conta.perfil = null; }
   };

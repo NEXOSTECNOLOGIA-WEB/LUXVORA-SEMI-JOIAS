@@ -167,3 +167,21 @@ export async function sincronizarOrder(order) {
   await aprovarPagamento(pedidoId, pay);
   return { status: 'processed', pago: true };
 }
+
+/* ---------- log de erros do sistema (coleção errosSistema: só o servidor lê e grava) ----------
+   Agrupa o mesmo erro no mesmo dia num documento só (com contagem), para não lotar o banco. */
+const corta = (s, n) => String(s == null ? '' : s).slice(0, n);
+export async function registrarErro(e) {
+  try {
+    const { fs, FieldValue } = fb();
+    const msg = corta(e.mensagem, 500) || 'Erro sem mensagem';
+    const origem = corta(e.origem, 40) || 'servidor';
+    const dia = LX.hojeISO();
+    const chave = crypto.createHash('sha1').update(origem + '|' + msg + '|' + corta(e.local, 200)).digest('hex').slice(0, 16);
+    const ref = fs.doc('errosSistema/' + dia + '_' + chave); const agora = LX.agoraISO();
+    const ult = { ultimoEm: agora, vezes: FieldValue.increment(1), stack: corta(e.stack, 4000), usuario: corta(e.usuario, 80), navegador: corta(e.navegador, 300), tela: corta(e.tela, 200), dados: corta(e.dados, 1500), versao: corta(e.versao || LX.VERSAO, 20) };
+    const ja = await ref.get();
+    if (ja.exists) await ref.set(ult, { merge: true });
+    else await ref.set(Object.assign({ id: ref.id, dia, origem, mensagem: msg, local: corta(e.local, 200), acao: corta(e.acao, 80), status: 'aberto', primeiroEm: agora }, ult, { vezes: 1 }));
+  } catch (x) { console.error('[registrarErro] falhou', x && x.message); }
+}

@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import { fazerBackup } from '../lib/backup.mjs';
 import { conciliarPeriodo } from '../lib/conciliacao.mjs';
 import { focus, emissorConfigurado, ambiente } from '../lib/nf.mjs';
-import { LX, env, fb, falha, json, foto, gravarDiff, dadosDe, lista, equipe, iguais, mp, mpAtivo, aprovarPagamento, cancelarNoServidor, sincronizarOrder, DOMINIO_EMAIL, tokenConta, clienteDaConta, COLS } from '../lib/servidor.mjs';
+import { LX, env, fb, falha, json, foto, gravarDiff, dadosDe, lista, equipe, iguais, mp, mpAtivo, aprovarPagamento, cancelarNoServidor, sincronizarOrder, DOMINIO_EMAIL, registrarErro, tokenConta, clienteDaConta, COLS } from '../lib/servidor.mjs';
 
 /* ---------- validação ---------- */
 const txt = (v, min, max, nome) => { const s = String(v == null ? '' : v).trim(); if (s.length < min || s.length > max) throw falha(`${nome} inválido.`); return s; };
@@ -113,6 +113,12 @@ async function perfilConta(fs, c) {
 }
 
 /* conta principal: só ela cria/edita usuários e redefine senhas */
+/* log de erros: conta principal ou conta técnica (suporte) */
+async function exigirSuporte(req) {
+  const eu = await equipe(req); if (eu.tecnico || eu.principal) return eu;
+  const { fs } = fb(); const p = lista(await fs.collection('usuarios').where('principal', '==', true).limit(1).get())[0];
+  if (p && p.id === eu.id) return eu; throw falha('Somente o suporte técnico ou a administradora principal veem o log de erros.', 403);
+}
 async function exigirPrincipal(req) {
   const eu = await equipe(req); const { fs } = fb();
   let p = lista(await fs.collection('usuarios').where('principal', '==', true).limit(1).get())[0];
@@ -315,10 +321,10 @@ const ACOES = {
     const marcar = async (dados) => { const bt = fs.batch(); nf.pedidoIds.forEach((id) => bt.set(fs.doc('pedidos/' + id), { nf: Object.assign({ notaId: nota.id, consolidada, status: dados.status, numero: dados.numero || '', chave: dados.chave || '', data: (dados.emitidaEm || LX.agoraISO()).slice(0, 10), danfeUrl: dados.danfeUrl || '' }) }, { merge: true })); bt.set(fs.doc('notas/' + nota.id), Object.assign(nota, dados)); await bt.commit(); };
     await marcar({ status: 'processando' }); // trava: evita nota em dobro
     let r; try { r = await focus.emitir(nf.modelo, ref, nf.payload); }
-    catch (e) { await marcar({ status: 'erro', mensagem: e.message.slice(0, 400) }); await auditar(fs, eu.nome, 'Nota fiscal — erro', `${nota.cliente} · ${e.message.slice(0, 120)}`); throw e; }
+    catch (e) { await marcar({ status: 'erro', mensagem: e.message.slice(0, 400) }); await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, 'Nota fiscal — erro', `${nota.cliente} · ${e.message.slice(0, 120)}`); throw e; }
     const dados = Object.assign({}, r, r.status === 'autorizada' ? { emitidaEm: LX.agoraISO() } : {});
     await marcar(dados);
-    await auditar(fs, eu.nome, 'Nota fiscal ' + (r.status === 'autorizada' ? 'emitida' : r.status), `${nota.tipo} · ${nota.cliente} · ${LX.brl(nota.valor)}${r.numero ? ' · nº ' + r.numero : ''}`);
+    await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, 'Nota fiscal ' + (r.status === 'autorizada' ? 'emitida' : r.status), `${nota.tipo} · ${nota.cliente} · ${LX.brl(nota.valor)}${r.numero ? ' · nº ' + r.numero : ''}`);
     return nota;
   },
   async 'nf.status'(b, req) {
@@ -335,7 +341,7 @@ const ACOES = {
     const just = txt(b.justificativa, 15, 255, 'Justificativa (mínimo 15 letras)');
     if (n.status === 'autorizada') { const r = await focus.cancelar(n.modelo, n.ref, just); if (r.status !== 'cancelada') throw falha('O cancelamento não foi aceito: ' + (r.mensagem || r.status), 409); }
     const bt = fs.batch(); bt.set(fs.doc('notas/' + n.id), { status: 'cancelada', canceladaEm: LX.agoraISO(), justificativa: just, canceladaPor: eu.nome }, { merge: true }); (n.pedidoIds || []).forEach((id) => bt.set(fs.doc('pedidos/' + id), { nf: { notaId: n.id, status: 'cancelada', numero: n.numero || '', chave: n.chave || '' } }, { merge: true })); await bt.commit();
-    await auditar(fs, eu.nome, 'Nota fiscal cancelada', `${n.cliente} · nº ${n.numero || '—'} · ${just}`);
+    await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, 'Nota fiscal cancelada', `${n.cliente} · nº ${n.numero || '—'} · ${just}`);
     return { ok: true };
   },
 
@@ -374,7 +380,7 @@ const ACOES = {
     const de = dataISO(b.de); const ate = dataISO(b.ate); if (LX.diasEntre(de, ate) > 62 || ate < de) throw falha('Escolha um período de até 2 meses.');
     if (!mpAtivo()) throw falha('Mercado Pago não está ligado (sem MP_ACCESS_TOKEN).', 400);
     const r = await conciliarPeriodo(de, ate);
-    await auditar(fs, eu.nome, 'Conciliação Mercado Pago', `${de} a ${ate} · ${r.linhas.length} pagamentos · ${r.corrigidos} corrigido(s)`);
+    await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, 'Conciliação Mercado Pago', `${de} a ${ate} · ${r.linhas.length} pagamentos · ${r.corrigidos} corrigido(s)`);
     return r;
   },
 
@@ -414,7 +420,7 @@ const ACOES = {
     try { o = await mp('POST', '/v1/orders', corpo, crypto.randomUUID()); }
     catch (e) { if (nParc > 1 && e.httpStatus === 400) { delete corpo.config.payment_method.default_installments; delete corpo.config.payment_method.installments_cost; o = await mp('POST', '/v1/orders', corpo, crypto.randomUUID()); } else throw e; }
     await fs.doc('pedidos/' + id).update({ 'pagamento.point': { orderId: o.id, terminal, status: o.status || 'created', metodo, criadoEm: LX.agoraISO(), por: eu.nome } });
-    await auditar(fs, eu.nome, 'Cobrança enviada à maquininha', `#${p.numero} · ${LX.brl(p.total)}`);
+    await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, 'Cobrança enviada à maquininha', `#${p.numero} · ${LX.brl(p.total)}`);
     return { ok: true, orderId: o.id, status: o.status || 'created' };
   },
   async 'point.status'(b, req) {
@@ -432,7 +438,7 @@ const ACOES = {
     try { await mp('POST', '/v1/orders/' + encodeURIComponent(ord) + '/cancel', null, crypto.randomUUID(), { 'x-allow-cancelable-status': 'at_terminal' }); }
     catch (e) { throw falha('Não consegui cancelar — se a cliente já está pagando, cancele na própria maquininha.'); }
     await fs.doc('pedidos/' + id).update({ 'pagamento.point.status': 'cancelando' });
-    await auditar(fs, eu.nome, 'Cobrança da maquininha cancelada', '#' + p.numero);
+    await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, 'Cobrança da maquininha cancelada', '#' + p.numero);
     return { ok: true };
   },
   /* Tap (aproximação no celular pelo app do Mercado Pago): acha o pagamento aprovado com o mesmo valor feito depois da venda */
@@ -469,7 +475,7 @@ const ACOES = {
       const ja = await fs.collection('pedidos').where('pagamento.mpId', '==', String(x.id)).limit(1).get();
       if (!ja.empty) continue;
       await aprovarPagamento(id, x);
-      await auditar(fs, eu.nome, 'Pagamento Tap vinculado', `#${p.numero} · MP ${x.id}`);
+      await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, 'Pagamento Tap vinculado', `#${p.numero} · MP ${x.id}`);
       return { pago: true, mpId: String(x.id) };
     }
     return { pago: false };
@@ -504,7 +510,7 @@ const ACOES = {
     const ap = opc(b.aparelho, 40).replace(/[^a-z0-9]/gi, ''); const aps = {}; if (ap.length >= 12) aps[ap] = Date.now() + SEMANA;
     await fs.doc('segredos/' + eu.id).set({ segredo: seg.pendente, pendente: null, ativo: true, reservas: reservas.map(hashCod), aparelhos: aps, ativadoEm: LX.agoraISO() });
     await fs.doc('usuarios/' + eu.id).set({ mfa: true }, { merge: true });
-    await liberarSessao(auth, box.v); await auditar(fs, eu.nome, 'Verificação em duas etapas ativada', '');
+    await liberarSessao(auth, box.v); await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, 'Verificação em duas etapas ativada', '');
     return { ok: true, reservas };
   },
   async 'mfa.verificar'(b, req) {
@@ -512,22 +518,54 @@ const ACOES = {
     const seg = dadosDe(await fs.doc('segredos/' + eu.id).get()) || {}; if (!seg.ativo) throw falha('Verificação não configurada.');
     const cod = String(b.codigo || '').trim(); let ok = totpOk(seg.segredo, cod); let usouReserva = false;
     if (!ok && cod.replace(/[^A-Za-z0-9]/g, '').length === 10) { const h = hashCod(cod); const i = (seg.reservas || []).indexOf(h); if (i >= 0) { ok = true; usouReserva = true; seg.reservas.splice(i, 1); } }
-    if (!ok) { await auditar(fs, eu.nome, 'Código de verificação incorreto', ''); throw falha('Código incorreto.'); }
+    if (!ok) { await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, 'Código de verificação incorreto', ''); throw falha('Código incorreto.'); }
     const ap = opc(b.aparelho, 40).replace(/[^a-z0-9]/gi, ''); const aps = Object.fromEntries(Object.entries(seg.aparelhos || {}).filter(([, v]) => v > Date.now()).slice(-10)); if (ap.length >= 12) aps[ap] = Date.now() + SEMANA;
     await fs.doc('segredos/' + eu.id).set({ aparelhos: aps, reservas: seg.reservas || [] }, { merge: true });
     await liberarSessao(auth, box.v);
-    if (usouReserva) await auditar(fs, eu.nome, 'Código reserva usado', 'restam ' + (seg.reservas || []).length);
+    if (usouReserva) await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, 'Código reserva usado', 'restam ' + (seg.reservas || []).length);
     return { ok: true, restamReservas: (seg.reservas || []).length };
   },
   async 'usuarios.mfa'(b, req) {
     const eu = await exigirPrincipal(req); const { fs, auth } = fb();
     const uid = String(b.uid || ''); const alvo = dadosDe(await fs.doc('usuarios/' + uid).get()); if (!alvo) throw falha('Usuário não encontrado.', 404);
-    if (b.resetar) { await fs.doc('segredos/' + uid).delete(); await fs.doc('usuarios/' + uid).set({ mfa: false }, { merge: true }); const u = await auth.getUser(uid); const cl = Object.assign({}, u.customClaims || {}); delete cl.mfaSessoes; await auth.setCustomUserClaims(uid, cl); await auditar(fs, eu.nome, 'Verificação em duas etapas reiniciada', alvo.nome); }
-    if (b.exigir != null) { await fs.doc('usuarios/' + uid).set({ mfaExigido: !!b.exigir }, { merge: true }); await auditar(fs, eu.nome, b.exigir ? 'Verificação em duas etapas exigida' : 'Verificação em duas etapas dispensada', alvo.nome); }
+    if (b.resetar) { await fs.doc('segredos/' + uid).delete(); await fs.doc('usuarios/' + uid).set({ mfa: false }, { merge: true }); const u = await auth.getUser(uid); const cl = Object.assign({}, u.customClaims || {}); delete cl.mfaSessoes; await auth.setCustomUserClaims(uid, cl); await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, 'Verificação em duas etapas reiniciada', alvo.nome); }
+    if (b.exigir != null) { await fs.doc('usuarios/' + uid).set({ mfaExigido: !!b.exigir }, { merge: true }); await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, b.exigir ? 'Verificação em duas etapas exigida' : 'Verificação em duas etapas dispensada', alvo.nome); }
     return { ok: true };
   },
 
   /* ================= CONTA DA CLIENTE (vitrine) ================= */
+  /* "Esqueci minha senha" da cliente: o próprio servidor gera o link e manda o e-mail com a marca
+     (remetente da LUXVORA, link para luxvora.com.br). Sem RESEND_API_KEY, a vitrine usa o envio padrão. */
+  async 'conta.senha'(b, req) {
+    const chave = env('RESEND_API_KEY'); if (!chave) return { ok: false, semEnvio: true };
+    const email = String(b.email || '').trim().toLowerCase(); if (!/^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}$/.test(email)) throw falha('Informe um e-mail válido.');
+    const { fs, auth } = fb();
+    // limite: 3 pedidos por e-mail a cada 15 minutos (resposta sempre igual, para não revelar quem tem conta)
+    const lim = fs.doc('segredos/senha_' + crypto.createHash('sha1').update(email).digest('hex').slice(0, 24));
+    const l = dadosDe(await lim.get()) || {}; const agora = Date.now(); const janela = (l.desde && agora - l.desde < 15 * 60000) ? l : { desde: agora, n: 0 };
+    if (janela.n >= 3) return { ok: true };
+    await lim.set({ desde: janela.desde, n: janela.n + 1 });
+    let link; try { link = await auth.generatePasswordResetLink(email); } catch (e) { if (/user-not-found/.test(e.code || e.message || '')) return { ok: true }; throw e; }
+    const oob = new URL(link).searchParams.get('oobCode'); if (!oob) throw falha('Não foi possível gerar o link.', 500);
+    const site = (env('SITE_URL') || 'https://luxvora.com.br').replace(/\/+$/, '');
+    const url = `${site}/?mode=resetPassword&oobCode=${encodeURIComponent(oob)}`;
+    const html = `<!doctype html><html><body style="margin:0;background:#F8F1EC;font-family:Arial,Helvetica,sans-serif;color:#3B2A24">
+      <table width="100%" cellpadding="0" cellspacing="0" style="background:#F8F1EC;padding:28px 12px"><tr><td align="center">
+      <table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#fff;border-radius:18px;overflow:hidden">
+        <tr><td align="center" style="background:#B79B8D;padding:26px"><img src="${site}/assets/marca/logo-email.png" width="170" alt="LUXVORA · Pratas e Semijoias" style="display:block"></td></tr>
+        <tr><td style="padding:30px 32px 8px;font-size:15px;line-height:1.6">
+          <p style="margin:0 0 14px;font-size:20px;font-family:Georgia,serif">Crie sua nova senha</p>
+          <p style="margin:0 0 18px">Recebemos um pedido para criar uma nova senha na sua conta da LUXVORA (${email.replace(/</g, '')}).</p>
+          <p style="margin:0 0 22px" align="center"><a href="${url}" style="background:#7E6155;color:#fff;text-decoration:none;padding:14px 26px;border-radius:30px;display:inline-block;letter-spacing:.08em;font-size:13px">CRIAR MINHA NOVA SENHA</a></p>
+          <p style="margin:0 0 8px;font-size:13px;color:#7E6155">O link vale por pouco tempo. Se não foi você, é só ignorar este e-mail: sua senha continua a mesma.</p>
+        </td></tr>
+        <tr><td style="padding:18px 32px 26px;font-size:12px;color:#9A847A;border-top:1px solid #F0E6E0">LUXVORA · Pratas e Semijoias · Sinop/MT · <a href="${site}" style="color:#9A847A">luxvora.com.br</a></td></tr>
+      </table></td></tr></table></body></html>`;
+    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + chave, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: env('EMAIL_REMETENTE') || 'LUXVORA <nao-responda@luxvora.com.br>', to: [email], subject: 'Crie sua nova senha · LUXVORA', html, text: `Crie sua nova senha da LUXVORA: ${url}\nSe não foi você, ignore este e-mail.` }) });
+    if (!r.ok) { const t = await r.text().catch(() => ''); throw falha('Falha ao enviar o e-mail (' + r.status + '): ' + t.slice(0, 200), 502); }
+    return { ok: true };
+  },
   async 'conta.registrar'(b, req) {
     const dec = await tokenConta(req); const { fs, auth } = fb();
     const mail = String(dec.email || '').toLowerCase();
@@ -637,9 +675,9 @@ const ACOES = {
     const metodo = Object.keys(LX.METODOS).includes(b.pagamento && b.pagamento.metodo) ? b.pagamento.metodo : 'pix';
     const ped = await fs.runTransaction(async (t) => {
       await carregarVenda(t, fs, { itens, cupom: opc(b.cupom, 30).toUpperCase(), foneCli: foneCli.length >= 10 ? foneCli : '', data: entrega.data });
-      LX.setUsuario({ nome: u.nome, id: u.id });
+      LX.setUsuario({ nome: u.tecnico ? 'Suporte técnico' : u.nome, id: u.id, tecnico: !!u.tecnico });
       const antes = foto(LX.db); let p;
-      try { p = LX.criarPedido({ origem: Object.keys({ visita: 1, whatsapp: 1, loja: 1, instagram: 1 }).includes(b.origem) ? b.origem : 'loja', cliente: cli, itens, cupom: opc(b.cupom, 30).toUpperCase(), descontoManual: Math.max(0, Number(b.descontoManual) || 0), entrega, pagamento: { metodo, parcelas: Math.max(1, Math.min(12, Number(b.pagamento.parcelas) || 1)) }, vendedoraId: opc(b.vendedoraId, 60) || u.id, pagoAgora: !!b.pagoAgora, obs: opc(b.obs, 300) }); } catch (e) { throw falha(e.message, 409); }
+      try { p = LX.criarPedido({ origem: Object.keys({ visita: 1, whatsapp: 1, loja: 1, instagram: 1 }).includes(b.origem) ? b.origem : 'loja', cliente: cli, itens, cupom: opc(b.cupom, 30).toUpperCase(), descontoManual: Math.max(0, Number(b.descontoManual) || 0), entrega, pagamento: { metodo, parcelas: Math.max(1, Math.min(12, Number(b.pagamento.parcelas) || 1)) }, vendedoraId: opc(b.vendedoraId, 60) || (u.tecnico ? '' : u.id), pagoAgora: !!b.pagoAgora, obs: opc(b.obs, 300) }); } catch (e) { throw falha(e.message, 409); }
       gravarDiff(t, fs, antes, LX.db); LX.setUsuario(null);
       return JSON.parse(JSON.stringify(p));
     });
@@ -665,8 +703,8 @@ const ACOES = {
     if (!(await fs.collection('usuarios').where('usuario', '==', usuario).limit(1).get()).empty) throw falha('Este usuário já existe.', 409);
     const novo = await auth.createUser({ email: `${usuario}@${DOMINIO_EMAIL()}`, password: senha, displayName: nome }).catch((e) => { throw falha(e.code === 'auth/email-already-exists' ? 'Este usuário já existe.' : 'Não foi possível criar o acesso.', 409); });
     const mods = papel === 'dona' ? LX.TODOS_MODULOS.slice() : (Array.isArray(b.mods) ? b.mods.filter((m) => LX.TODOS_MODULOS.includes(m)) : LX.PAPEIS[papel].mods);
-    await fs.doc('usuarios/' + novo.uid).set({ id: novo.uid, criadoEm: LX.agoraISO(), nome, usuario, papel, mods, verTudo: papel === 'dona' || !!b.verTudo, comissao: Math.max(0, Math.min(50, Number(b.comissao) || 0)), meta: Math.max(0, Math.min(10000000, Number(b.meta) || 0)), whatsapp: opc(b.whatsapp, 20), ativo: true, trocarSenha: true });
-    await auditar(fs, eu.nome, 'Usuário criado', nome + ' (' + papel + ')');
+    await fs.doc('usuarios/' + novo.uid).set({ id: novo.uid, criadoEm: LX.agoraISO(), tecnico: !!b.tecnico, nome, usuario, papel, mods, verTudo: papel === 'dona' || !!b.verTudo, comissao: Math.max(0, Math.min(50, Number(b.comissao) || 0)), meta: Math.max(0, Math.min(10000000, Number(b.meta) || 0)), whatsapp: opc(b.whatsapp, 20), ativo: true, trocarSenha: true });
+    await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, 'Usuário criado', nome + ' (' + papel + ')');
     return { ok: true, uid: novo.uid, usuario };
   },
 
@@ -679,10 +717,10 @@ const ACOES = {
     const ativo = proprio ? true : b.ativo !== false;
     if ((papel === 'dona' || alvo.papel === 'dona') && eu.papel !== 'dona') throw falha('Só a administradora altera administradoras.', 403);
     if (alvo.papel === 'dona' && (papel !== 'dona' || !ativo)) { const donas = lista(await fs.collection('usuarios').where('papel', '==', 'dona').where('ativo', '==', true).get()); if (donas.length <= 1) throw falha('É preciso manter ao menos uma administradora ativa.'); }
-    const upd = { nome: txt(b.nome, 3, 80, 'Nome'), papel, ativo, mods: papel === 'dona' ? LX.TODOS_MODULOS.slice() : (Array.isArray(b.mods) ? b.mods.filter((m) => LX.TODOS_MODULOS.includes(m)) : alvo.mods), verTudo: papel === 'dona' || !!b.verTudo, comissao: Math.max(0, Math.min(50, Number(b.comissao) || 0)), meta: Math.max(0, Math.min(10000000, Number(b.meta) || 0)), whatsapp: opc(b.whatsapp, 20), atualizadoEm: LX.agoraISO() };
+    const upd = { nome: txt(b.nome, 3, 80, 'Nome'), papel, ativo, mods: papel === 'dona' ? LX.TODOS_MODULOS.slice() : (Array.isArray(b.mods) ? b.mods.filter((m) => LX.TODOS_MODULOS.includes(m)) : alvo.mods), verTudo: papel === 'dona' || !!b.verTudo, comissao: Math.max(0, Math.min(50, Number(b.comissao) || 0)), meta: Math.max(0, Math.min(10000000, Number(b.meta) || 0)), whatsapp: opc(b.whatsapp, 20), tecnico: !!b.tecnico, atualizadoEm: LX.agoraISO() };
     await fs.doc('usuarios/' + uid).set(upd, { merge: true });
     await auth.updateUser(uid, { displayName: upd.nome, disabled: !ativo }); if (!ativo) await auth.revokeRefreshTokens(uid);
-    await auditar(fs, eu.nome, 'Usuário editado', upd.nome + ' — ' + papel + (ativo ? '' : ' (desativado)'));
+    await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, 'Usuário editado', upd.nome + ' — ' + papel + (ativo ? '' : ' (desativado)'));
     return { ok: true };
   },
 
@@ -693,7 +731,7 @@ const ACOES = {
     const senha = String(b.senha || ''); if (senha.length < 8 || !/[a-z]/i.test(senha) || !/\d/.test(senha)) throw falha('Senha fraca.');
     await auth.updateUser(uid, { password: senha }); await auth.revokeRefreshTokens(uid);
     await fs.doc('usuarios/' + uid).set({ trocarSenha: true }, { merge: true });
-    await auditar(fs, eu.nome, 'Senha redefinida', alvo.nome);
+    await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, 'Senha redefinida', alvo.nome);
     return { ok: true };
   },
 
@@ -704,14 +742,14 @@ const ACOES = {
     if (alvo.ativo !== false) throw falha('Desative o usuário antes de excluir.');
     await auth.deleteUser(uid).catch((e) => { if (e.code !== 'auth/user-not-found') throw e; });
     await fs.doc('usuarios/' + uid).delete();
-    await auditar(fs, eu.nome, 'Usuário excluído', alvo.nome + ' (@' + alvo.usuario + ')');
+    await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, 'Usuário excluído', alvo.nome + ' (@' + alvo.usuario + ')');
     return { ok: true };
   },
   async 'usuarios.sessoes'(b, req) {
     const eu = await exigirPrincipal(req); const { fs, auth } = fb();
     const uid = String(b.uid || ''); const alvo = dadosDe(await fs.doc('usuarios/' + uid).get()); if (!alvo) throw falha('Usuário não encontrado.', 404);
     await auth.revokeRefreshTokens(uid); await fs.doc('usuarios/' + uid).set({ aparelhos: [] }, { merge: true });
-    await auditar(fs, eu.nome, 'Sessões encerradas', alvo.nome); return { ok: true };
+    await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, 'Sessões encerradas', alvo.nome); return { ok: true };
   },
   async 'clientes.excluir'(b, req) {
     const eu = await equipe(req, 'clientes'); if (eu.papel !== 'dona') throw falha('Só a administradora exclui clientes.', 403);
@@ -719,7 +757,7 @@ const ACOES = {
     if (c.uid) await auth.deleteUser(c.uid).catch(() => {});
     const av = lista(await fs.collection('avisos').where('clienteId', '==', id).get()); await Promise.all(av.map((a) => fs.doc('avisos/' + a.id).delete()));
     await fs.doc('clientes/' + id).delete();
-    await auditar(fs, eu.nome, 'Cliente excluída', c.nome); return { ok: true };
+    await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, 'Cliente excluída', c.nome); return { ok: true };
   },
   /* registra o aparelho a cada login e avisa as administradoras quando é um aparelho novo */
   async acesso(b, req) {
@@ -731,12 +769,12 @@ const ACOES = {
     await fs.doc('usuarios/' + eu.id).set({ aparelhos: ap.slice(0, 15), ultimoAcesso: agora }, { merge: true });
     if (novo) {
       const al = { id: LX.uid('al_'), ts: agora, tipo: 'aparelho', usuario: eu.nome, usuarioId: eu.id, desc, lido: false };
-      await fs.doc('alertas/' + al.id).set(al); await auditar(fs, eu.nome, 'Acesso de aparelho novo', desc);
+      await fs.doc('alertas/' + al.id).set(al); await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, 'Acesso de aparelho novo', desc);
     }
     return { ok: true, novo };
   },
   /* backups (feitos toda semana automaticamente e sob demanda) */
-  async 'backup.agora'(b, req) { const eu = await exigirPrincipal(req); const r = await fazerBackup('manual'); const { fs } = fb(); await auditar(fs, eu.nome, 'Backup feito', r.chave); return r; },
+  async 'backup.agora'(b, req) { const eu = await exigirPrincipal(req); const r = await fazerBackup('manual'); const { fs } = fb(); await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, 'Backup feito', r.chave); return r; },
   async 'backup.listar'(b, req) {
     await exigirPrincipal(req); const st = getStore({ name: 'backups', consistency: 'strong' });
     const { blobs } = await st.list(); return { backups: blobs.map((x) => x.key).sort().reverse() };
@@ -744,7 +782,7 @@ const ACOES = {
   async 'backup.baixar'(b, req) {
     const eu = await exigirPrincipal(req); const chave = String(b.chave || ''); if (!/^backup-[0-9TZ:.-]+(-manual|-auto)?\.json$/.test(chave)) throw falha('Backup inválido.');
     const st = getStore({ name: 'backups', consistency: 'strong' }); const txt = await st.get(chave); if (!txt) throw falha('Backup não encontrado.', 404);
-    const { fs } = fb(); await auditar(fs, eu.nome, 'Backup baixado', chave); return { chave, conteudo: txt };
+    const { fs } = fb(); await auditar(fs, eu.tecnico ? 'Suporte técnico' : eu.nome, 'Backup baixado', chave); return { chave, conteudo: txt };
   },
 
   async perfil(b, req) {
@@ -752,7 +790,32 @@ const ACOES = {
     if (b.nome != null) upd.nome = txt(b.nome, 3, 80, 'Nome'); if (b.whatsapp != null) upd.whatsapp = opc(b.whatsapp, 20); if (b.senhaTrocada) upd.trocarSenha = false;
     await fs.doc('usuarios/' + eu.id).set(upd, { merge: true });
     return { ok: true };
+  },
+  /* ---------- log de erros do sistema ---------- */
+  async 'erros.registrar'(b, req) {
+    const origem = ['vitrine', 'gestao'].includes(b.origem) ? b.origem : 'navegador';
+    let usuario = String(b.usuario || '').slice(0, 60);
+    try { const eu = await equipe(req); usuario = eu.tecnico ? 'Suporte técnico' : eu.nome; } catch (e) { /* cliente da vitrine ou sem login */ }
+    await registrarErro({ origem, mensagem: b.mensagem, stack: b.stack, local: b.local, tela: b.tela, usuario: usuario || (origem === 'vitrine' ? 'Cliente (vitrine)' : ''), navegador: req.headers.get('user-agent') || '', versao: b.versao, dados: b.dados });
+    return { ok: true };
+  },
+  async 'erros.listar'(b, req) {
+    await exigirSuporte(req); const { fs } = fb();
+    const dias = Math.max(1, Math.min(90, Number(b.dias) || 30)); const desde = LX.addDias(LX.hojeISO(), -dias + 1);
+    const l = lista(await fs.collection('errosSistema').where('dia', '>=', desde).get()).sort((a, b2) => String(b2.ultimoEm).localeCompare(String(a.ultimoEm)));
+    return { erros: l.slice(0, 500) };
+  },
+  async 'erros.resolver'(b, req) {
+    const eu = await exigirSuporte(req); const { fs } = fb(); const ids = (Array.isArray(b.ids) ? b.ids : [b.id]).map((x) => String(x || '')).filter((x) => /^[\w-]{5,60}$/.test(x)).slice(0, 200);
+    const bt = fs.batch(); ids.forEach((id) => bt.set(fs.doc('errosSistema/' + id), { status: b.reabrir ? 'aberto' : 'resolvido', resolvidoEm: b.reabrir ? null : LX.agoraISO(), resolvidoPor: eu.tecnico ? 'Suporte técnico' : eu.nome }, { merge: true })); await bt.commit();
+    return { ok: true, n: ids.length };
+  },
+  async 'erros.limpar'(b, req) {
+    await exigirSuporte(req); const { fs } = fb();
+    const l = lista(await fs.collection('errosSistema').where('status', '==', 'resolvido').get()); const bt = fs.batch(); l.slice(0, 450).forEach((x) => bt.delete(fs.doc('errosSistema/' + x.id))); await bt.commit();
+    return { ok: true, n: Math.min(450, l.length) };
   }
+
 };
 
 export default async (req) => {
@@ -763,7 +826,7 @@ export default async (req) => {
   if (!fn) return json({ erro: 'Ação desconhecida.' }, 400);
   try { return json(await fn(body, req)); }
   catch (e) {
-    const st = e.status || 500; if (st >= 500) console.error('[api]', body.acao, e);
+    const st = e.status || 500; if (st >= 500) { console.error('[api]', body.acao, e); await registrarErro({ origem: 'servidor', acao: body.acao, mensagem: e.message, stack: e.stack, local: 'api:' + body.acao, dados: JSON.stringify(Object.keys(body || {})) }); }
     return json({ erro: st >= 500 && !e.interno && st !== 502 ? 'Erro interno. Tente novamente.' : e.message }, st);
   } finally { LX.setUsuario(null); }
 };

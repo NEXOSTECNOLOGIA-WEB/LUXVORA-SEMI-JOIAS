@@ -485,26 +485,30 @@
     conta(modo, depois, motivo, fresco) {
       if (!NV()) return toast('Cadastro disponível na versão publicada da loja.');
       if (typeof depois === 'function') UI._depoisConta = depois;
-      if (!modo) modo = Nuvem.conta.logada() ? ((Nuvem.conta.perfil && Nuvem.conta.perfil.cadastro) ? 'pedidos' : 'completar') : 'entrar';
+      if (!modo) modo = Nuvem.conta.logada() ? ((Nuvem.conta.perfil && Nuvem.conta.perfil.cadastro) ? 'dados' : 'completar') : 'entrar';
+      if (modo === 'senha') modo = 'dados';
       const pf = (Nuvem.conta.perfil && Nuvem.conta.perfil.perfil) || {};
-      const campos = (d, novo) => `<div class="grid2">
-        <div class="campo"><label>Nome completo *</label><input id="cNome" value="${esc(d.nome || '')}" maxlength="80" autocomplete="name"></div>
+      const cPessoais = (d) => `<div class="campo"><label>Nome completo *</label><input id="cNome" value="${esc(d.nome || '')}" maxlength="80" autocomplete="name"></div>
         <div class="campo"><label>WhatsApp *</label><input id="cFone" inputmode="tel" value="${esc(d.whatsapp || '')}" placeholder="(66) 9 9999-9999" autocomplete="tel"></div>
         <div class="campo"><label>Aniversário <small>(ganhe um mimo)</small></label><input id="cNiver" type="date" value="${esc(d.aniversario || '')}"></div>
         <div class="campo"><label>Seu aro <small>(opcional)</small></label><input id="cAro" value="${esc(d.aro || '')}" maxlength="6" placeholder="ex.: 16"></div>
-        <div class="campo"><label>CEP <small id="cCepSt">(preenche o endereço sozinho)</small></label><input id="cCep" inputmode="numeric" autocomplete="postal-code" value="${esc(d.cep ? String(d.cep).replace(/^(\d{5})(\d{3})$/, '$1-$2') : '')}" maxlength="9" placeholder="78550-000"></div>
+        <div class="campo"><label>CPF <small>(opcional — para nota fiscal)</small></label><input id="cCpf" inputmode="numeric" value="${esc(d.cpf || '')}" maxlength="14"></div>`;
+      const cEndereco = (d) => `<div class="campo"><label>CEP <small id="cCepSt">(preenche o endereço sozinho)</small></label><input id="cCep" inputmode="numeric" autocomplete="postal-code" value="${esc(d.cep ? String(d.cep).replace(/^(\d{5})(\d{3})$/, '$1-$2') : '')}" maxlength="9" placeholder="78550-000"></div>
         <div class="campo"><label>Número *</label><input id="cNum" value="${esc(d.numero || '')}" maxlength="12" placeholder="nº da casa ou prédio" inputmode="numeric"></div>
         <div class="campo full"><label>Rua</label><input id="cEnd" value="${esc(d.endereco || '')}" maxlength="150" autocomplete="off" placeholder="preenchido pelo CEP"></div>
         <div class="campo"><label>Bairro</label><input id="cBairro" value="${esc(d.bairro || '')}" maxlength="60" autocomplete="off" placeholder="preenchido pelo CEP"></div>
         <div class="campo"><label>Complemento <small>(apto, bloco…)</small></label><input id="cComp" value="${esc(d.complemento || '')}" maxlength="60" placeholder="ex.: apto 302, bloco B"></div>
-        <input type="hidden" id="cCidade">
-        <div class="campo"><label>CPF <small>(opcional — para nota fiscal)</small></label><input id="cCpf" inputmode="numeric" value="${esc(d.cpf || '')}" maxlength="14"></div></div>
-        <label class="check" style="margin-top:12px"><input type="checkbox" id="cMkt" ${d.marketing ? 'checked' : ''}> Quero receber novidades e ofertas pelo WhatsApp</label>
+        <input type="hidden" id="cCidade">`;
+      const cExtras = (d, novo) => `<label class="check" style="margin-top:12px"><input type="checkbox" id="cMkt" ${d.marketing ? 'checked' : ''}> Quero receber novidades e ofertas pelo WhatsApp</label>
         ${novo ? `<label class="check"><input type="checkbox" id="cLgpd"> Li e aceito a <a href="#" onclick="UI.privacidade();return false">política de privacidade</a> *</label>` : ''}`;
-      const ler = () => ({ nome: $('#cNome').value.trim(), whatsapp: $('#cFone').value.trim(), aniversario: $('#cNiver').value, aro: $('#cAro').value.trim(), cep: $('#cCep').value, bairro: $('#cBairro').value.trim(), endereco: $('#cEnd').value.trim(), numero: $('#cNum').value.trim(), complemento: $('#cComp').value.trim(), cpf: $('#cCpf').value, marketing: $('#cMkt').checked, consentimento: $('#cLgpd') ? $('#cLgpd').checked : true });
+      const campos = (d, novo) => `<div class="grid2">${cPessoais(d)}${cEndereco(d)}</div>${cExtras(d, novo)}`;
+      const v = (sel, k, f) => { const e = $(sel); return e ? (f ? f(e) : e.value.trim()) : (pf[k] != null ? pf[k] : ''); };
+      const ler = () => ({ nome: v('#cNome', 'nome'), whatsapp: v('#cFone', 'whatsapp'), aniversario: v('#cNiver', 'aniversario'), aro: v('#cAro', 'aro'), cep: v('#cCep', 'cep'), bairro: v('#cBairro', 'bairro'), endereco: v('#cEnd', 'endereco'), numero: v('#cNum', 'numero'), complemento: v('#cComp', 'complemento'), cpf: v('#cCpf', 'cpf'), marketing: v('#cMkt', 'marketing', (e) => e.checked) === true, consentimento: $('#cLgpd') ? $('#cLgpd').checked : true });
       const validar = (d) => { if (d.nome.length < 3) return 'Informe seu nome completo.'; if (LX.soDigitos(d.whatsapp).length < 10) return 'Informe um WhatsApp com DDD.'; if (d.cpf && LX.soDigitos(d.cpf).length !== 11) return 'CPF com 11 números (ou deixe em branco).'; if (d.endereco && !d.numero) return 'Informe o número da casa ou do prédio.'; if (!d.consentimento) return 'É preciso aceitar a política de privacidade.'; return ''; };
-      const fim = () => { const f = UI._depoisConta; UI._depoisConta = null; if (f) f(); else UI.conta('pedidos'); };
-      const abas = (on) => Nuvem.conta.logada() && Nuvem.conta.perfil && Nuvem.conta.perfil.cadastro ? `<div class="abas-c"><button class="${on === 'pedidos' ? 'on' : ''}" onclick="UI.conta('pedidos')">Meus pedidos</button><button class="${on === 'dados' ? 'on' : ''}" onclick="UI.conta('dados')">Meus dados</button><button class="${on === 'senha' ? 'on' : ''}" onclick="UI.conta('senha')">Senha</button></div>` : '';
+      const fim = () => { const f = UI._depoisConta; UI._depoisConta = null; if (f) f(); else UI.fecharTudo(); };
+      const MENU_C = [['dados', 'Dados pessoais'], ['endereco', 'Endereço'], ['pedidos', 'Pedidos']];
+      const casca = (on, corpo) => `<div class="conta-topo"><h3>Minha conta</h3><p class="sub">Olá, ${esc((pf.nome || '').split(' ')[0] || 'cliente')} · ${esc(pf.email || Nuvem.conta.email())}</p></div>
+        <div class="conta-g"><nav class="menu-c">${MENU_C.map(([k, t]) => `<button class="${on === k ? 'on' : ''}" onclick="UI.conta('${k}')">${t}</button>`).join('')}<button class="sair-c" id="cSair">Sair</button></nav><div class="conta-corpo">${corpo}</div></div>`;
       let h = '<div class="ck conta">';
       if (modo === 'entrar' || modo === 'criar') {
         h += `<h3>${modo === 'entrar' ? 'Entrar' : 'Criar minha conta'}</h3>${motivo ? `<p class="sub">${esc(motivo)}</p>` : '<p class="sub">Acompanhe pedidos, certificados e compre mais rápido.</p>'}
@@ -512,23 +516,27 @@
           <div class="grid2"><div class="campo"><label>E-mail *</label><input id="cEmail" type="email" autocomplete="email"></div><div class="campo"><label>Senha *${modo === 'criar' ? ' <small>(8+ com letras e números)</small>' : ''}</label><input id="cSenha" type="password" autocomplete="${modo === 'entrar' ? 'current-password' : 'new-password'}"></div></div>
           ${modo === 'criar' ? campos({}, true) : '<button class="lk" id="cEsq" style="margin-top:8px">Esqueci minha senha</button>'}
           <div class="erro" id="cErro"></div><div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="btn btn-escuro" id="cOk">${modo === 'entrar' ? 'Entrar' : 'Criar conta'}</button></div>`;
+      } else if (modo === 'recuperar') {
+        h += `<h3>Esqueci minha senha</h3><p class="sub">Digite o e-mail da sua conta. Enviamos um link para você criar uma senha nova.</p>
+          <div id="rForm"><div class="campo"><label>E-mail</label><input id="cEmail" type="email" autocomplete="email" value="${esc(UI._emailRec || '')}"></div>
+          <div class="erro" id="cErro"></div><div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:8px;flex-wrap:wrap"><button class="lk" id="cVolta">Voltar para entrar</button><button class="btn btn-escuro" id="cOk">Enviar link</button></div></div>
+          <div id="rOk" style="display:none"><div class="resumo" style="margin-top:6px"><p style="font-size:15px;line-height:1.6">📩 Pronto! Se <b id="rMail"></b> tiver conta na loja, o link para criar a nova senha chega em alguns minutos.</p><p style="font-size:13px;color:var(--suave);margin-top:6px">Não chegou? Confira a caixa de spam ou promoções. O link vale por pouco tempo.</p></div><div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn btn-escuro" id="cVolta2">Voltar para entrar</button></div></div>`;
       } else if (modo === 'completar') {
         h += `<h3>Complete seu cadastro</h3><p class="sub">${esc(motivo || 'Só mais alguns dados para finalizar.')} <span style="color:var(--suave)">(${esc(Nuvem.conta.email())})</span></p>${campos(pf, true)}
           <div class="erro" id="cErro"></div><div style="display:flex;justify-content:space-between;margin-top:10px"><button class="btn btn-linha" id="cSair">Sair</button><button class="btn btn-escuro" id="cOk">Salvar e continuar</button></div>`;
       } else if (modo === 'dados') {
-        h += `<h3>Olá, ${esc((pf.nome || '').split(' ')[0])} ✨</h3><p class="sub">${esc(pf.email || '')}</p>${abas('dados')}${campos(pf, false)}
-          <div class="erro" id="cErro"></div><div style="display:flex;justify-content:space-between;margin-top:10px;flex-wrap:wrap;gap:8px"><button class="lk" id="cExc" style="color:#b3261e">Excluir minha conta</button><span style="display:flex;gap:8px"><button class="btn btn-linha" id="cSair">Sair</button><button class="btn btn-escuro" id="cOk">Salvar</button></span></div>`;
-      } else if (modo === 'senha') {
-        h += `<h3>Alterar senha</h3><p class="sub">${esc(pf.email || '')}</p>${abas('senha')}<div class="grid2"><div class="campo"><label>Senha atual</label><input id="cAtual" type="password" autocomplete="current-password"></div><div class="campo"><label>Nova senha <small>(8+ com letras e números)</small></label><input id="cNova" type="password" autocomplete="new-password"></div></div>
-          <div class="erro" id="cErro"></div><div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="btn btn-escuro" id="cOk">Alterar senha</button></div>`;
+        h += casca('dados', `<h4 class="tit-c">Dados pessoais</h4><div class="grid2">${cPessoais(pf)}</div>${cExtras(pf, false)}
+          <div class="erro" id="cErro"></div><div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn btn-escuro" id="cOk">Salvar</button></div>`);
+      } else if (modo === 'endereco') {
+        h += casca('endereco', `<h4 class="tit-c">Endereço de entrega</h4><div class="grid2">${cEndereco(pf)}</div>
+          <div class="erro" id="cErro"></div><div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn btn-escuro" id="cOk">Salvar</button></div>`);
       } else {
         const ps = (Nuvem.conta.perfil && Nuvem.conta.perfil.pedidos) || []; const av = (Nuvem.conta.perfil && Nuvem.conta.perfil.avisos) || [];
-        h += `<h3>Olá, ${esc((pf.nome || '').split(' ')[0])} ✨</h3><p class="sub">Seus pedidos e certificados ficam aqui.</p>${abas('pedidos')}
+        h += casca('pedidos', `<h4 class="tit-c">Pedidos</h4>
           ${ps.length ? ps.map((p) => `<div class="ped-c"><div class="linha-t"><b style="font-weight:500">Pedido #${p.numero}</b><span>${brl(p.total)}</span></div><div class="linha-t"><span>${LX.dataBR(p.criadoEm)} · ${esc(LX.STATUS_PAG[p.pagamento.status] || '')}</span><span class="st-c">${esc(LX.STATUS_PEDIDO[p.status] || p.status)}</span></div><small>${p.itens.map((i) => esc(i.qtd + '× ' + i.nome)).join(' · ')}</small>
             ${(p.certificados || []).length ? `<div style="margin-top:8px">${p.certificados.map((c) => `<button class="btn btn-linha btn-sm" style="margin:0 6px 6px 0" onclick="UI.verCertificado('${esc(c)}')">📜 ${esc(c)}</button>`).join('')}</div>` : ''}
             ${p.nf ? `<div style="margin-top:6px;font-size:13px">🧾 ${p.nf.consolidada ? 'Incluída na nota fiscal mensal' + (p.nf.numero ? ' nº ' + esc(p.nf.numero) : '') : 'Nota fiscal' + (p.nf.numero ? ' nº ' + esc(p.nf.numero) : '')}${p.nf.danfeUrl ? ` · <a href="${esc(p.nf.danfeUrl)}" target="_blank" rel="noopener" style="color:var(--acento)">baixar PDF</a>` : ''}</div>` : ''}</div>`).join('') : '<p class="nota">Você ainda não tem pedidos. Que tal escolher sua primeira peça? 💎</p>'}
-          ${av.length ? `<p style="margin:16px 0 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--suave)">Avise-me quando chegar</p>${av.map((a) => `<div class="linha-t"><span>${esc(a.produto)}</span><span>aguardando</span></div>`).join('')}` : ''}
-          <div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn btn-linha" id="cSair">Sair da conta</button></div>`;
+          ${av.length ? `<p style="margin:16px 0 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--suave)">Avise-me quando chegar</p>${av.map((a) => `<div class="linha-t"><span>${esc(a.produto)}</span><span>aguardando</span></div>`).join('')}` : ''}`);
       }
       h += '</div>';
       const c = modal(h, 'm'); const erro = (t) => { const e = $('#cErro'); if (e) e.textContent = t; };
@@ -536,9 +544,10 @@
       if ($('#cTabE')) $('#cTabE').onclick = () => UI.conta('entrar', null, motivo);
       if ($('#cTabC')) $('#cTabC').onclick = () => UI.conta('criar', null, motivo);
       if ($('#cSair')) $('#cSair').onclick = async () => { await Nuvem.conta.sair(); UI.fecharTudo(); toast('Você saiu da sua conta'); };
-      if ($('#cEsq')) $('#cEsq').onclick = async () => { const em = $('#cEmail').value.trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return erro('Digite seu e-mail acima para receber o link.'); try { await Nuvem.conta.recuperar(em); erro(''); toast('📩 Se o e-mail tiver conta, enviamos um link para criar nova senha.'); } catch (e) { erro(e.message); } };
-      if ($('#cExc')) $('#cExc').onclick = async () => { if (!confirm('Excluir sua conta e seus dados? Pedidos já feitos ficam anônimos para a contabilidade da loja. Isso não pode ser desfeito.')) return; try { await Nuvem.conta.excluir(); UI.fecharTudo(); toast('Sua conta foi excluída.'); } catch (e) { erro(e.message); } };
-      if (modo === 'pedidos' && !fresco) Nuvem.conta.recarregar().then(() => { const on = $('.conta .abas-c button.on'); if (on && on.textContent === 'Meus pedidos') UI.conta('pedidos', null, null, true); }).catch(() => {});
+      if ($('#cEsq')) $('#cEsq').onclick = () => { UI._emailRec = ($('#cEmail').value || '').trim(); UI.conta('recuperar', null, motivo); };
+      if ($('#cVolta')) $('#cVolta').onclick = () => UI.conta('entrar', null, motivo);
+      if ($('#cVolta2')) $('#cVolta2').onclick = () => UI.conta('entrar', null, motivo);
+      if (modo === 'pedidos' && !fresco) Nuvem.conta.recarregar().then(() => { const on = $('.conta .menu-c button.on'); if (on && on.textContent === 'Pedidos') UI.conta('pedidos', null, null, true); }).catch(() => {});
       const ok = $('#cOk'); if (!ok) return c;
       ok.onclick = async () => {
         erro('');
@@ -546,11 +555,30 @@
           if (modo === 'entrar') { const em = $('#cEmail').value; const se = $('#cSenha').value; if (!em || !se) return erro('Informe e-mail e senha.'); ocupado(ok, 'Entrando…'); const r = await Nuvem.conta.entrar(em, se); if (!r.cadastro) return UI.conta('completar', null, motivo); toast('Bem-vinda de volta ✨'); return fim(); }
           if (modo === 'criar') { const em = $('#cEmail').value.trim(); const se = $('#cSenha').value; const d = ler(); const v = validar(d); if (v) return erro(v); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return erro('Informe um e-mail válido.'); ocupado(ok, 'Criando…'); await Nuvem.conta.criar(em, se, d); ls.set('luxvora_nome', d.nome.split(' ')[0]); toast('Conta criada! ✨'); return fim(); }
           if (modo === 'completar') { const d = ler(); const v = validar(d); if (v) return erro(v); ocupado(ok, 'Salvando…'); await Nuvem.conta.completar(d); return fim(); }
-          if (modo === 'dados') { const d = ler(); const v = validar(d); if (v) return erro(v); ocupado(ok, 'Salvando…'); await Nuvem.conta.atualizar(d); toast('Dados atualizados'); ocupado(ok, ''); return; }
-          if (modo === 'senha') { const n = $('#cNova').value; if (n.length < 8 || !/[a-z]/i.test(n) || !/\d/.test(n)) return erro('Nova senha: 8+ caracteres com letras e números.'); ocupado(ok, 'Alterando…'); await Nuvem.conta.trocarSenha($('#cAtual').value, n); toast('Senha alterada'); return UI.conta('pedidos'); }
+          if (modo === 'dados' || modo === 'endereco') { const d = ler(); const vv = validar(d); if (vv) return erro(vv); ocupado(ok, 'Salvando…'); await Nuvem.conta.atualizar(d); toast(modo === 'endereco' ? 'Endereço atualizado' : 'Dados atualizados'); ocupado(ok, ''); return; }
+          if (modo === 'recuperar') { const em = $('#cEmail').value.trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return erro('Informe o e-mail da sua conta.'); ocupado(ok, 'Enviando…'); await Nuvem.conta.recuperar(em); UI._emailRec = em; $('#rMail').textContent = em; $('#rForm').style.display = 'none'; $('#rOk').style.display = ''; return; }
         } catch (e) { erro(e.message); ocupado(ok, ''); }
       };
       c.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') ok.click(); });
+      return c;
+    },
+    async novaSenha(oob) {
+      const c = modal(`<div class="ck conta"><h3>Criar nova senha</h3><p class="sub" id="nsSub">Conferindo o link…</p>
+        <div id="nsForm" style="display:none"><div class="grid2"><div class="campo"><label>Nova senha <small>(8+ com letras e números)</small></label><input id="nsA" type="password" autocomplete="new-password"></div><div class="campo"><label>Repita a nova senha</label><input id="nsB" type="password" autocomplete="new-password"></div></div>
+        <div class="erro" id="cErro"></div><div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn btn-escuro" id="nsOk">Salvar nova senha</button></div></div>
+        <div id="nsFim" style="display:none"><div class="resumo"><p style="font-size:15px">✨ Senha nova criada! Agora é só entrar com ela.</p></div><div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn btn-escuro" id="nsEntrar">Entrar</button></div></div></div>`, 'm');
+      const erro = (t) => { $('#cErro', c).textContent = t; };
+      let email = '';
+      try { email = await Nuvem.conta.codigoSenha(oob); $('#nsSub', c).innerHTML = 'Conta: <b>' + esc(email) + '</b>'; $('#nsForm', c).style.display = ''; setTimeout(() => $('#nsA', c).focus(), 50); }
+      catch (e) { $('#nsSub', c).innerHTML = esc(e.message) + ' <button class="lk" id="nsNovo">Pedir novo link</button>'; $('#nsNovo', c).onclick = () => UI.conta('recuperar'); return c; }
+      $('#nsOk', c).onclick = async () => {
+        const a = $('#nsA', c).value, b = $('#nsB', c).value; if (a !== b) return erro('As duas senhas não estão iguais.');
+        const bt = $('#nsOk', c); bt.disabled = true; bt.textContent = 'Salvando…';
+        try { await Nuvem.conta.novaSenha(oob, a); $('#nsForm', c).style.display = 'none'; $('#nsFim', c).style.display = ''; $('#nsSub', c).textContent = ''; UI._emailRec = email; }
+        catch (e) { erro(e.message); bt.disabled = false; bt.textContent = 'Salvar nova senha'; }
+      };
+      $('#nsEntrar', c).onclick = () => { UI.conta('entrar'); setTimeout(() => { const i = $('#cEmail'); if (i) i.value = email; }, 30); };
+      c.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') $('#nsOk', c).click(); });
       return c;
     },
     acompanhar(numero) {
@@ -865,11 +893,13 @@
   function renderTudo() { LX.aplicarMarca(); textos(); renderCats(); renderGrade(); contadores(); renderDepos(); }
   function rotas() {
     const q = new URLSearchParams(location.search);
-    if (q.get('pagar') && q.get('t') && NV()) UI.pagarLink(q.get('pagar'), q.get('t'));
+    if (q.get('mode') === 'resetPassword' && q.get('oobCode') && NV()) { const oob = q.get('oobCode'); history.replaceState(null, '', location.pathname); UI.novaSenha(oob); }
+    else if (q.get('pagar') && q.get('t') && NV()) UI.pagarLink(q.get('pagar'), q.get('t'));
     else if (q.get('avaliar') && q.get('t') && NV()) UI.avaliar(q.get('avaliar'), q.get('t'));
     else if (q.get('cert')) UI.verCertificado(q.get('cert'));
     else if (q.get('p')) UI.produto(q.get('p'));
     else if (q.get('pedido')) UI.acompanhar(q.get('pedido'));
+    else if (q.get('entrar') && NV()) { history.replaceState(null, '', location.pathname); setTimeout(() => { if (!Nuvem.conta.logada()) UI.conta('entrar', null, 'Senha nova criada? É só entrar com ela.'); }, 900); }
     if (q.get('lista')) {
       const ids = q.get('lista').split(','); const de = q.get('de') || 'Alguém especial';
       const ps = ids.map((id) => LX.achar('produtos', id)).filter(Boolean);

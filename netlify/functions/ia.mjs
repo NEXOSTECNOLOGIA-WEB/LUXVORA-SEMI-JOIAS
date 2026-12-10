@@ -10,7 +10,7 @@
 import OpenAI, { toFile } from 'openai';
 import { GoogleGenAI } from '@google/genai';
 import { getStore } from '@netlify/blobs';
-import { LX, env, fb, falha, json, dadosDe, equipe } from '../lib/servidor.mjs';
+import { LX, env, fb, falha, json, dadosDe, equipe, registrarErro } from '../lib/servidor.mjs';
 
 /* ---------- modelos (podem ser trocados por variáveis no Netlify) ---------- */
 const lista_ = (v, padrao) => (env(v) ? env(v).split(',').map((s) => s.trim()).filter(Boolean) : padrao);
@@ -188,6 +188,7 @@ export default async (req) => {
   catch (e) {
     const nosso = Object.prototype.hasOwnProperty.call(e, 'interno'); // erro criado por falha()
     const st = nosso ? (e.status || 500) : (Number(e.status) === 429 ? 429 : 502); console.error('[ia]', body.acao, e);
+    if (st >= 500) await registrarErro({ origem: 'servidor', local: 'IA: ' + body.acao, acao: body.acao, mensagem: e.message, stack: e.stack });
     const msg = nosso && (st < 500 || e.interno) ? e.message : (st === 429 ? 'A IA está ocupada. Tente em alguns segundos.' : 'A IA não respondeu agora. Tente novamente.');
     return json({ erro: msg }, st);
   }

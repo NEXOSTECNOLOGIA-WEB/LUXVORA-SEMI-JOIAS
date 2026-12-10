@@ -62,7 +62,9 @@
   G.kpi = (rot, val, det = '', ic = '', dest = false) => `<div class="kpi ${dest ? 'destaque' : ''}">${ic ? `<div class="ic">${G.ico(ic, 17)}</div>` : ''}<div class="rot">${rot}</div><div class="val">${val}</div><div class="det">${det}</div></div>`;
   G.vazio = (t, s = '', ic = 'produtos', acao = '') => `<div class="vazio">${G.ico(ic, 40)}<b>${t}</b>${s}${acao ? `<div style="margin-top:14px">${acao}</div>` : ''}</div>`;
   G.iniciais = (n) => String(n || '?').split(' ').filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
-  G.nomeUsuario = (id) => { const u = LX.achar('usuarios', id); return u ? u.nome : '—'; };
+  G.nomeUsuario = (id) => { const u = LX.achar('usuarios', id); return u ? (u.tecnico ? 'Suporte técnico' : u.nome) : '—'; };
+  G.equipeVenda = () => (LX.db.usuarios || []).filter((u) => u.ativo !== false && !u.tecnico);
+  G.suporte = () => !!usuario && (usuario.tecnico || G.principal());
   G.corAv = (s) => { const c = ['#7E6155', '#5B4A44', '#3D4A5C', '#6B4E71', '#2F5D50', '#7A5230']; let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return c[h % c.length]; };
   G.av = (nome, s = 34) => `<span class="av" style="width:${s}px;height:${s}px;background:${G.corAv(nome)}">${G.iniciais(nome)}</span>`;
 
@@ -186,7 +188,7 @@
         LX.auditar('Tentativa de login recusada', f.usuario); LX.salvar(); return er('Usuário ou senha incorretos.');
       }
       if (!u.ativo) return er('Usuário desativado. Fale com a administradora.');
-      localStorage.removeItem(TENT); gravarSessao(u, f.lembrar); LX.setUsuario(u); LX.auditar('Entrou no sistema', u.nome); LX.salvar(); entrar(u);
+      localStorage.removeItem(TENT); gravarSessao(u, f.lembrar); LX.setUsuario(u); LX.auditar('Entrou no sistema', u.tecnico ? 'Suporte técnico' : u.nome); LX.salvar(); entrar(u);
     };
   }
   async function entrarNuvem() {
@@ -197,7 +199,7 @@
     await Nuvem.carregarGestao();
     const u = LX.achar('usuarios', fu.uid);
     if (!u || !u.ativo) { await Nuvem.sair(); return telaLogin('Este acesso não está ativo. Fale com a administradora.'); }
-    LX.auditar('Entrou no sistema', u.nome); LX.setUsuario(u); LX.salvar(); entrar(u);
+    LX.auditar('Entrou no sistema', u.tecnico ? 'Suporte técnico' : u.nome); LX.setUsuario(u); LX.salvar(); entrar(u);
     registrarAparelho();
   }
   function idAparelho() { let id = localStorage.getItem('luxvora_aparelho'); if (!id) { const a = new Uint8Array(12); crypto.getRandomValues(a); id = Array.from(a, (b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('luxvora_aparelho', id); } return id; }
@@ -281,9 +283,9 @@
     $('#raiz').innerHTML = `<div class="app"><aside class="side" id="side"><div class="topo-s"><div class="lg">${LX.logoHTML('full', 'escuro')}</div><div class="loja">SISTEMA DE GESTÃO</div></div><nav>${nav}</nav><div class="rod">${NV() ? '<span id="aoVivo" class="ao-vivo" title="Os dados atualizam sozinhos em todos os aparelhos"><i></i>ao vivo</span> · ' : ''}v${LX.VERSAO} · ${NV() ? 'nuvem segura' : 'modo local'}</div></aside>
       <div class="principal"><header class="barra"><button class="icbtn menu-mob-btn" onclick="G.$('#side').classList.toggle('on')">${G.ico('menu')}</button><div><div class="migalha" id="migalha"></div><h1 id="tituloTela"></h1></div>
         <div class="dir"><a class="icbtn" href="index.html" target="_blank" title="Abrir vitrine">${G.ico('loja')}</a><button class="icbtn" id="bNotif" title="Avisos">${G.ico('sino')}<span class="n" id="nNotif" style="display:none"></span></button>
-        <button class="usuario-btn" id="bUser">${G.av(usuario.nome)}<span class="nm"><b>${esc(usuario.nome.split(' ')[0])}</b><small>${esc((LX.PAPEIS[usuario.papel] || {}).nome || usuario.papel)}</small></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button></div>
+        <button class="usuario-btn" id="bUser">${G.av(usuario.nome)}<span class="nm"><b>${esc(usuario.nome.split(' ')[0])}</b><small>${usuario.tecnico ? 'Suporte técnico' : esc((LX.PAPEIS[usuario.papel] || {}).nome || usuario.papel)}</small></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button></div>
         <div class="notif" id="notif"></div>
-        <div class="menu-u" id="menuU"><div class="cab"><b>${esc(usuario.nome)}</b><br><small>@${esc(usuario.usuario)} · ${esc((LX.PAPEIS[usuario.papel] || {}).nome || '')}</small></div>
+        <div class="menu-u" id="menuU"><div class="cab"><b>${esc(usuario.nome)}</b><br><small>@${esc(usuario.usuario)} · ${usuario.tecnico ? 'Suporte técnico' : esc((LX.PAPEIS[usuario.papel] || {}).nome || '')}</small></div>
           <button onclick="G.meuPerfil()">${G.ico('usuarios', 16)} Minha conta e senha</button>
           ${adm.length ? `<hr><small style="display:block;padding:4px 12px;color:var(--suave);font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700">Administração</small>${adm.map(([id, n]) => `<a href="#/${id}">${G.ico(id, 16)} ${n === 'Configurações' ? 'Configurações da loja' : n}</a>`).join('')}` : ''}<hr><button onclick="G.sair()" style="color:var(--erro)">${G.ico('sair', 16)} Sair</button></div>
       </header><main class="conteudo" id="conteudo"></main></div></div>`;

@@ -30,7 +30,7 @@
   /* ======================= CONFIGURAÇÃO FINANCEIRA ======================= */
   G.cfgFinanceira = function () {
     if (!G.pode('config')) return G.toast('Só quem tem acesso às Configurações altera estes valores', 'er');
-    const c = LX.config; const d = c.divisao; const pc = c.parcelamento; const m = c.mei; const us = LX.db.usuarios.filter((u) => u.ativo !== false);
+    const c = LX.config; const d = c.divisao; const pc = c.parcelamento; const m = c.mei; const us = LX.db.usuarios.filter((u) => u.ativo !== false && !u.tecnico);
     const anos = Object.keys(m.dasAnos || {}).sort();
     G.modal({ titulo: 'Regras financeiras', tam: 'g', html: `
       <h4 style="margin-bottom:8px">Divisão da margem bruta ${G.i('Margem bruta = faturamento − custo das peças. O custo das peças volta para a reposição do estoque; sobre o que sobra acontece a divisão. Empresa (custos + reserva + reinvestimento) + sócias precisa somar 100%.')}</h4>

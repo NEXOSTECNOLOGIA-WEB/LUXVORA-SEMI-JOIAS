@@ -7,7 +7,7 @@
 (function (global) {
   'use strict';
   const KEY = 'luxvora_db_v1';
-  const VERSAO = '1.4.1';
+  const VERSAO = '1.4.4';
 
   /* ---------------- utilidades ---------------- */
   const uid = (p = '') => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -171,7 +171,7 @@
 
   let usuarioAtual = null; // gestão define
   function auditar(acao, detalhe) {
-    db.auditoria.unshift({ id: uid('au_'), ts: agoraISO(), usuario: usuarioAtual ? usuarioAtual.nome : 'Vitrine (cliente)', acao, detalhe: detalhe || '' });
+    db.auditoria.unshift({ id: uid('au_'), ts: agoraISO(), usuario: usuarioAtual ? (usuarioAtual.tecnico ? 'Suporte técnico' : usuarioAtual.nome) : 'Vitrine (cliente)', acao, detalhe: detalhe || '' });
     if (db.auditoria.length > 3000) db.auditoria.length = 3000;
   }
 
@@ -594,7 +594,7 @@
     const ano = Number(String(p.pagamento.pagoEm || p.criadoEm).slice(0, 4)) || new Date().getFullYear();
     const das = r2(dasDoAno(ano) / pecasPorMes() * pecas);
     const mb = r2(receita - cmv); const fundo = r2(mb * d.custos / 100); const gastos = r2(taxa + emb + das);
-    const vend = p.vendedoraId ? (db.usuarios.find((u) => u.id === p.vendedoraId) || {}).nome || '' : '';
+    const vu = p.vendedoraId ? db.usuarios.find((u) => u.id === p.vendedoraId) : null; const vend = vu && !vu.tecnico ? vu.nome || '' : '';
     return { receita, produtos, cupom: r2(p.desconto), cupomCod: p.cupom || '', acrescimo: r2(p.acrescimo), cmv, taxa, taxaReal: !!(pago && p.pagamento.mpId), embalagem: emb, das, margemBruta: mb, fundo, gastos, sobraFundo: r2(fundo - gastos),
       reserva: r2(mb * d.reserva / 100), reinvest: r2(mb * d.reinvest / 100), socias: socias().map((s) => ({ id: s.id, nome: s.nome, pct: Number(s.pct), valor: r2(mb * s.pct / 100) })),
       lucro: r2(receita - cmv - gastos), margem: receita ? (receita - cmv - gastos) / receita * 100 : 0, vendedora: vend, pecas,
@@ -841,7 +841,7 @@
   /* ---------------- metas e mensagens ---------------- */
   function metasMes(ref = new Date()) {
     const de = inicioMes(ref); const ate = fimMes(ref); const ps = pedidosPagos(de, ate);
-    return db.usuarios.filter((u) => u.ativo !== false && (Number(u.meta) > 0 || ps.some((p) => p.vendedoraId === u.id))).map((u) => {
+    return db.usuarios.filter((u) => u.ativo !== false && !u.tecnico && (Number(u.meta) > 0 || ps.some((p) => p.vendedoraId === u.id))).map((u) => {
       const meus = ps.filter((p) => p.vendedoraId === u.id); const vendido = r2(meus.reduce((s, p) => s + p.total, 0)); const meta = Number(u.meta) || 0;
       return { id: u.id, nome: u.nome, meta, vendido, vendas: meus.length, pct: meta ? vendido / meta * 100 : 0, comissao: r2(vendido * (Number(u.comissao) || 0) / 100), falta: r2(Math.max(0, meta - vendido)) };
     }).sort((a, b) => b.vendido - a.vendido);

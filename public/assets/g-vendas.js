@@ -5,7 +5,7 @@
   'use strict';
   const { $, $$, esc, brl } = G;
   const ORIGENS = { site: 'Vitrine online', visita: 'Visita', whatsapp: 'WhatsApp', loja: 'Presencial', instagram: 'Instagram' };
-  const vendedoras = () => LX.db.usuarios.filter((u) => u.ativo);
+  const vendedoras = () => LX.db.usuarios.filter((u) => u.ativo && !u.tecnico);
   const optsVend = (sel, vazio = 'Sem consultora') => G.opts(vendedoras().map((u) => [u.id, u.nome]), sel, vazio);
   const dataPag = (p) => (p.pagamento.pagoEm || p.criadoEm).slice(0, 10);
 
@@ -198,7 +198,7 @@
   let car = null;
   G.registrar('pdv', {
     render(el, params) {
-      if (!car || params.novo) car = { itens: [], clienteId: params.cliente || '', novo: {}, metodo: 'pix', parcelas: 1, pago: true, entrega: 'imediata', data: LX.hojeISO(), hora: '', desconto: 0, cupom: '', vendedoraId: G.usuario().id, origem: 'loja', obs: '' };
+      if (!car || params.novo) car = { itens: [], clienteId: params.cliente || '', novo: {}, metodo: 'pix', parcelas: 1, pago: true, entrega: 'imediata', data: LX.hojeISO(), hora: '', desconto: 0, cupom: '', vendedoraId: G.usuario().tecnico ? '' : G.usuario().id, origem: 'loja', obs: '' };
       const cats = LX.config.categorias;
       el.innerHTML = `<div class="pdv"><div class="card"><div class="ferr"><div class="busca">${G.ico('busca', 16)}<input id="vBusca" placeholder="Buscar peça ou código (SKU)"></div><select class="f" id="vCat">${G.opts(cats, '', 'Todas categorias')}</select></div><div class="prods" id="vProds"></div></div>
         <div class="card" id="vCar"></div></div><button class="pdv-ir" id="vIr" style="display:none"></button>`;
@@ -308,7 +308,7 @@
     }
   });
   function editarEvento(e) {
-    const novo = !e; e = e || { tipo: 'visita', data: LX.hojeISO(), hora: '', vendedoraId: G.usuario().id, status: 'agendado' };
+    const novo = !e; e = e || { tipo: 'visita', data: LX.hojeISO(), hora: '', vendedoraId: G.usuario().tecnico ? '' : G.usuario().id, status: 'agendado' };
     const clis = LX.db.clientes.slice().sort((a, b) => a.nome.localeCompare(b.nome));
     const maps = e.endereco ? 'https://www.google.com/maps/search/' + encodeURIComponent(e.endereco + ' ' + (e.bairro || '') + ' ' + LX.config.marca.cidade) : '';
     G.modal({ titulo: novo ? 'Novo compromisso' : (TIPOS_AG[e.tipo] || 'Compromisso') + ' — ' + esc(e.cliente), html: `<div class="fg">

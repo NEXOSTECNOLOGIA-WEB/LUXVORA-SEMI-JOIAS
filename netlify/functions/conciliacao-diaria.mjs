@@ -1,6 +1,6 @@
 /* Conciliação automática com o Mercado Pago: todo dia às 06:00 de Cuiabá (10:00 UTC), últimos 3 dias */
 import '../lib/pre.mjs';
-import { fb, LX, mpAtivo } from '../lib/servidor.mjs';
+import { fb, LX, mpAtivo, registrarErro } from '../lib/servidor.mjs';
 import { conciliarPeriodo } from '../lib/conciliacao.mjs';
 
 export default async () => {
@@ -14,7 +14,7 @@ export default async () => {
       await fs.doc('alertas/' + al.id).set(al);
     }
     console.log('[conciliação]', de, ate, r.linhas.length, 'pagamentos', r.corrigidos, 'corrigidos', probs.length, 'alertas');
-  } catch (e) { console.error('[conciliação] falhou', e); }
+  } catch (e) { console.error('[conciliação] falhou', e); await registrarErro({ origem: 'servidor', local: 'conciliação diária (06:00)', mensagem: e.message, stack: e.stack }); }
 };
 
 export const config = { schedule: '0 10 * * *' };

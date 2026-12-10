@@ -4,7 +4,7 @@
    Mercado Pago (nunca confia no corpo da notificação) e atualiza o pedido.
    =================================================================== */
 import crypto from 'node:crypto';
-import { env, json, mp, mpAtivo, aprovarPagamento, cancelarNoServidor, sincronizarOrder, fb, dadosDe } from '../lib/servidor.mjs';
+import { env, json, mp, mpAtivo, aprovarPagamento, cancelarNoServidor, sincronizarOrder, fb, dadosDe, registrarErro } from '../lib/servidor.mjs';
 
 function assinaturaValida(req, dataId) {
   const segredo = env('MP_WEBHOOK_SECRET'); if (!segredo) return false;
@@ -29,7 +29,7 @@ export default async (req) => {
   if (!assinaturaValida(req, dataId)) { console.warn('[webhook] assinatura inválida', dataId); return json({ erro: 'assinatura inválida' }, 401); }
   if (tipo === 'order') {
     try { const o = await mp('GET', '/v1/orders/' + encodeURIComponent(dataId)); if (o.type === 'point') await sincronizarOrder(o); return json({ ok: true }); }
-    catch (e) { console.error('[webhook order]', e); return json({ erro: 'falha temporária' }, 500); }
+    catch (e) { console.error('[webhook order]', e); await registrarErro({ origem: 'servidor', local: 'webhook Mercado Pago (order)', mensagem: e.message, stack: e.stack }); return json({ erro: 'falha temporária' }, 500); }
   }
   try {
     const pay = await mp('GET', '/v1/payments/' + encodeURIComponent(dataId));
@@ -40,7 +40,7 @@ export default async (req) => {
     else if (['cancelled', 'rejected', 'expired'].includes(pay.status) && p.pagamento.status === 'pendente') await cancelarNoServidor(pedidoId, 'pagamento ' + pay.status + ' no Mercado Pago');
     else if (['refunded', 'charged_back'].includes(pay.status)) await cancelarNoServidor(pedidoId, pay.status === 'refunded' ? 'pagamento devolvido (estorno)' : 'contestação no cartão (chargeback)');
     return json({ ok: true });
-  } catch (e) { console.error('[webhook]', e); return json({ erro: 'falha temporária' }, 500); }
+  } catch (e) { console.error('[webhook]', e); await registrarErro({ origem: 'servidor', local: 'webhook Mercado Pago', mensagem: e.message, stack: e.stack }); return json({ erro: 'falha temporária' }, 500); }
 };
 
 export const config = { path: '/api/webhook-mp' };
