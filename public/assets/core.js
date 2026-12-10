@@ -7,7 +7,7 @@
 (function (global) {
   'use strict';
   const KEY = 'luxvora_db_v1';
-  const VERSAO = '1.4.0';
+  const VERSAO = '1.4.1';
 
   /* ---------------- utilidades ---------------- */
   const uid = (p = '') => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -185,7 +185,7 @@
     document.querySelectorAll('[data-marca-frase]').forEach((el) => (el.textContent = db.config.marca.frase));
     document.querySelectorAll('[data-logo]').forEach((el) => { el.innerHTML = logoHTML(el.dataset.logo || 'full', el.dataset.tema || 'escuro'); });
     const fav = document.querySelector('link[rel=icon]');
-    if (fav) fav.href = 'data:image/svg+xml;utf8,' + encodeURIComponent(logoSVG('mark', 'escuro', true));
+    if (fav) fav.href = MARCA_DIR + 'favicon-64.png';
   }
   let gid = 0;
   function logoSVG(variante = 'full', tema = 'escuro', fundo = false) {
@@ -213,11 +213,21 @@
       <g stroke="${solido}" stroke-width="1"><line x1="34" y1="134.5" x2="70" y2="134.5"/><line x1="250" y1="134.5" x2="286" y2="134.5"/></g>
     </svg>`;
   }
+  /* Logo original da LUXVORA (recorte fiel da arte, com o X "puxadinho").
+     variante: full (símbolo + nome), nome (só LUXVORA + Pratas e Semijoias), mark (só o símbolo)
+     tema: escuro = fundo rosé/escuro → metal champanhe · claro = fundo branco/papel → marrom-rosé */
+  const MARCA_DIR = 'assets/marca/';
+  function logoSrc(variante = 'full', tema = 'escuro', absoluto = false) {
+    const arq = { full: 'logo', nome: 'nome', mark: 'simbolo' }[variante] || 'logo';
+    const cor = tema === 'claro' ? 'mocha' : 'champanhe';
+    const base = absoluto && typeof location !== 'undefined' && /^https?:/.test(location.origin || '') ? location.origin + '/' : '';
+    return base + MARCA_DIR + arq + '-' + cor + '.png';
+  }
   function logoHTML(variante, tema) {
     const m = db.config.marca;
-    const img = tema === 'claro' ? (m.logoEscura || m.logo) : m.logo;
-    if (img && variante !== 'mark') return `<img src="${img}" alt="${esc(m.nome)}" style="max-width:100%;max-height:100%;object-fit:contain">`;
-    return logoSVG(variante, tema);
+    const propria = tema === 'claro' ? (m.logoEscura || m.logo) : m.logo;
+    const src = propria && variante !== 'mark' ? propria : logoSrc(variante, tema);
+    return `<img src="${src}" alt="${esc(m.nome || 'LUXVORA')}" style="max-width:100%;max-height:100%;object-fit:contain;display:block;margin:auto">`;
   }
 
   /* ícones de categoria (traço) */
@@ -908,7 +918,7 @@
     sha256, hashSenha, CONFIG_PADRAO, ESTILOS, OCASIOES, PUBLICOS, MODULOS, TODOS_MODULOS, PAPEIS, STATUS_PEDIDO, STATUS_PAG, METODOS,
     get db() { return db; }, get config() { return db.config; }, col, achar, inserir, atualizar, remover, salvar, auditar,
     aoMudar: (f) => ouvintes.push(f), setUsuario: (u) => (usuarioAtual = u), get usuario() { return usuarioAtual; },
-    aplicarMarca, logoSVG, logoHTML, icone, placeholderProduto, comprimirImagem,
+    aplicarMarca, logoSVG, logoHTML, logoSrc, icone, placeholderProduto, comprimirImagem,
     precoAtual, produtosAtivos, fotoProduto, movEstoque, precoSugerido, margemReal,
     upsertCliente, statsCliente, validarCupom, horariosDoDia, slotsDisponiveis, proximosDiasComHorario,
     criarPedido, pagarPedido, mudarStatusPedido, cancelarPedido, expirarPendentes, gerarCertificados, acharCertificado,

@@ -6,7 +6,13 @@
 <title>LUXVORA · Pratas e Semijoias</title>
 <meta name="description" content="Pratas e semijoias com certificado de autenticidade. Retirada em Sinop ou consultora em casa.">
 <meta name="theme-color" content="#7E6155">
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/png" href="assets/marca/favicon-64.png">
+<link rel="apple-touch-icon" href="assets/marca/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="LUXVORA · Pratas e Semijoias">
+<meta property="og:description" content="Prata 925 com certificado de autenticidade e garantia de 6 meses. Sinop/MT.">
+<meta property="og:image" content="https://luxvora.com.br/assets/marca/og-luxvora.jpg">
+<meta property="og:url" content="https://luxvora.com.br/">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -31,7 +37,7 @@ a{color:inherit}
 header.topo{position:sticky;top:0;z-index:50;transition:.35s;background:rgba(14,14,16,.0)}
 header.topo.solido{background:rgba(126,97,85,.94);backdrop-filter:blur(14px);box-shadow:0 10px 30px -15px rgba(70,40,30,.45)}
 .topo .container{display:flex;align-items:center;justify-content:space-between;height:74px;gap:18px}
-.topo .marca{height:52px;width:150px;display:flex;align-items:center;color:#fff}
+.topo .marca{height:52px;width:170px;display:flex;align-items:center;color:#fff}.topo .marca img{margin:0!important}
 .topo nav{display:flex;gap:28px}
 .topo nav a{color:#FBF1EA;text-decoration:none;font-size:13px;letter-spacing:.14em;text-transform:uppercase;position:relative;padding:6px 0}
 .topo nav a::after{content:'';position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--acento);transform:scaleX(0);transition:.3s;transform-origin:left}
@@ -178,7 +184,7 @@ footer .grid{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:40px}
 footer h5{color:#fff;font-size:12px;letter-spacing:.24em;text-transform:uppercase;margin-bottom:18px;font-weight:500}
 footer a,footer button{display:block;color:#F1DFD3;text-decoration:none;font-size:14px;margin-bottom:10px;text-align:left;transition:.2s}
 footer a:hover,footer button:hover{color:#fff}
-footer .logo-rod{width:190px;height:72px;margin-bottom:14px}
+footer .logo-rod{width:190px;height:134px;margin-bottom:14px}footer .logo-rod img{margin:0!important}
 footer .base{border-top:1px solid rgba(255,255,255,.08);margin-top:50px;padding-top:24px;display:flex;justify-content:space-between;font-size:12.5px;flex-wrap:wrap;gap:10px}
 /* camadas */
 .fundo{position:fixed;inset:0;background:rgba(60,38,30,.45);backdrop-filter:blur(4px);z-index:90;opacity:0;pointer-events:none;transition:.3s}
@@ -272,7 +278,7 @@ input[type=range]{width:100%;accent-color:var(--acento)}
 .cert{padding:0}
 .cert .doc{margin:28px;border-radius:20px;background:radial-gradient(800px 300px at 50% 0%,#2b2b31,var(--escura));color:#fff;padding:44px 36px;text-align:center;position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.1)}
 .cert .doc::before{content:'';position:absolute;inset:12px;border:1px solid rgba(201,205,211,.25);border-radius:14px;pointer-events:none}
-.cert .doc .lg{width:200px;height:76px;margin:0 auto 12px}
+.cert .doc .lg{width:200px;height:130px;margin:0 auto 12px}
 .cert .doc h3{font-family:var(--serif);font-weight:400;font-size:34px;font-style:italic;margin:6px 0 20px}
 .cert .doc .dados{display:grid;grid-template-columns:1fr 1fr;gap:14px;text-align:left;margin:24px 0;font-size:14px}
 .cert .doc .dados small{display:block;color:#9da2a9;font-size:11px;letter-spacing:.16em;text-transform:uppercase;margin-bottom:3px}
@@ -380,7 +386,7 @@ input[type=range]{width:100%;accent-color:var(--acento)}
 <header class="topo" id="topo">
   <div class="container">
     <button class="menu-btn icones" onclick="UI.menu(true)" aria-label="Menu"><svg width="22" height="22" fill="none" stroke="#fff" stroke-width="1.6"><path d="M3 7h16M3 12h16M3 17h10"/></svg></button>
-    <a class="marca" href="#" data-logo="full" data-tema="escuro" aria-label="Início"></a>
+    <a class="marca" href="#" data-logo="nome" data-tema="escuro" aria-label="Início"></a>
     <nav>
       <a href="#colecao">Coleção</a>
       <a href="#" onclick="Vora.abrir('presente');return false">Presentes</a>

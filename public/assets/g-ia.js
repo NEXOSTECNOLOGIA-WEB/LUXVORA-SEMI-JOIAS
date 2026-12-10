@@ -116,9 +116,9 @@
     for (let i = 0; i < (fundoIA ? 0 : 70); i++) { const x = rnd() * W, y = rnd() * H, rr = rnd() * 2.2 + .4; c.globalAlpha = .15 + rnd() * .5; c.fillStyle = T[4] === 'escuro' ? '#fff' : '#ffffff'; c.beginPath(); c.arc(x, y, rr, 0, 7); c.fill(); if (rr > 2.2) { c.strokeStyle = c.fillStyle; c.lineWidth = 1; c.beginPath(); c.moveTo(x - 12, y); c.lineTo(x + 12, y); c.moveTo(x, y - 12); c.lineTo(x, y + 12); c.stroke(); } }
     c.globalAlpha = 1;
     c.strokeStyle = T[4] === 'escuro' ? 'rgba(201,205,211,.35)' : 'rgba(30,27,26,.18)'; c.lineWidth = 2; c.strokeRect(36, 36, W - 72, H - 72);
-    const lg = await img('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(LX.logoSVG('full', T[4])));
-    const story = H > W; let y = story ? 120 : 70;
-    if (lg) { const lw = story ? 360 : 280; c.drawImage(lg, (W - lw) / 2, y, lw, lw * 120 / 320); y += lw * 120 / 320 + (story ? 50 : 26); }
+    const lg = await img(LX.logoSrc('full', T[4]));
+    const story = H > W; let y = story ? 110 : 60;
+    if (lg) { const lw = story ? 300 : 200; const lh = lw * lg.height / lg.width; c.drawImage(lg, (W - lw) / 2, y, lw, lh); y += lh + (story ? 44 : 22); }
     const prata = c.createLinearGradient(0, 0, W, H); prata.addColorStop(0, '#ffffff'); prata.addColorStop(.4, '#E2C3B2'); prata.addColorStop(.7, '#FBEDE4'); prata.addColorStop(1, '#C9A492');
     const p = o.produto;
     if (p && !['cuidado', 'frase'].includes(o.modelo)) {
