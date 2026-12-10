@@ -545,7 +545,7 @@ const ACOES = {
     const l = dadosDe(await lim.get()) || {}; const agora = Date.now(); const janela = (l.desde && agora - l.desde < 15 * 60000) ? l : { desde: agora, n: 0 };
     if (janela.n >= 3) return { ok: true };
     await lim.set({ desde: janela.desde, n: janela.n + 1 });
-    let link; try { link = await auth.generatePasswordResetLink(email); } catch (e) { if (/user-not-found|email-not-found|USER_NOT_FOUND|EMAIL_NOT_FOUND/.test((e.code || '') + ' ' + (e.message || ''))) return { ok: true }; throw e; }
+    let link; try { link = await auth.generatePasswordResetLink(email); } catch (e) { if (/user-not-found|email-not-found|USER_NOT_FOUND|EMAIL_NOT_FOUND|Unable to create the email action link/.test((e.code || '') + ' ' + (e.message || ''))) return { ok: true }; throw e; }
     const oob = new URL(link).searchParams.get('oobCode'); if (!oob) throw falha('Não foi possível gerar o link.', 500);
     const site = (env('SITE_URL') || 'https://luxvora.com.br').replace(/\/+$/, '');
     const url = `${site}/?mode=resetPassword&oobCode=${encodeURIComponent(oob)}`;

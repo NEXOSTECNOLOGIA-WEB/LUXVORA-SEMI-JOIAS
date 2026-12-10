@@ -94,6 +94,7 @@ Registro.br → compra o domínio → Netlify → **Domain management → Add do
 - Registro de auditoria que ninguém consegue apagar pelo sistema.
 - Cabeçalhos de segurança (HTTPS obrigatório, proteção contra clickjacking, CSP).
 
-## Versão 1.4.5 — e-mail de senha
+## Versão 1.4.5 / 1.4.6 — e-mail de senha
 - Corrige o "Esqueci minha senha" quando o e-mail não tem conta: o servidor responde normalmente (sem erro 500) e não revela se a conta existe.
 - E-mail com a marca enviado pelo Resend (variável secreta `RESEND_API_KEY` na Netlify, só envio, só domínio luxvora.com.br).
+- 1.4.6: com a proteção contra enumeração de e-mails ligada, o Firebase responde "Unable to create the email action link" para e-mail sem conta; agora isso também é tratado como "sem conta" (resposta normal).
