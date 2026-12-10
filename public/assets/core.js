@@ -7,7 +7,7 @@
 (function (global) {
   'use strict';
   const KEY = 'luxvora_db_v1';
-  const VERSAO = '1.4.6';
+  const VERSAO = '1.4.7';
 
   /* ---------------- utilidades ---------------- */
   const uid = (p = '') => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

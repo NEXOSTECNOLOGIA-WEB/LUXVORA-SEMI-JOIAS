@@ -98,3 +98,4 @@ Registro.br → compra o domínio → Netlify → **Domain management → Add do
 - Corrige o "Esqueci minha senha" quando o e-mail não tem conta: o servidor responde normalmente (sem erro 500) e não revela se a conta existe.
 - E-mail com a marca enviado pelo Resend (variável secreta `RESEND_API_KEY` na Netlify, só envio, só domínio luxvora.com.br).
 - 1.4.6: com a proteção contra enumeração de e-mails ligada, o Firebase responde "Unable to create the email action link" para e-mail sem conta; agora isso também é tratado como "sem conta" (resposta normal).
+- 1.4.7: e-mail de senha com "responder para" luxvorapratasesemijoias@gmail.com (trocável pela variável opcional `EMAIL_RESPOSTA` na Netlify) e rodapé "Dúvidas? É só responder este e-mail.". O remetente continua nao-responda@luxvora.com.br (variável opcional `EMAIL_REMETENTE`, só aceita endereço @luxvora.com.br).

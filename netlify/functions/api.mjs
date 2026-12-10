@@ -559,10 +559,10 @@ const ACOES = {
           <p style="margin:0 0 22px" align="center"><a href="${url}" style="background:#7E6155;color:#fff;text-decoration:none;padding:14px 26px;border-radius:30px;display:inline-block;letter-spacing:.08em;font-size:13px">CRIAR MINHA NOVA SENHA</a></p>
           <p style="margin:0 0 8px;font-size:13px;color:#7E6155">O link vale por pouco tempo. Se não foi você, é só ignorar este e-mail: sua senha continua a mesma.</p>
         </td></tr>
-        <tr><td style="padding:18px 32px 26px;font-size:12px;color:#9A847A;border-top:1px solid #F0E6E0">LUXVORA · Pratas e Semijoias · Sinop/MT · <a href="${site}" style="color:#9A847A">luxvora.com.br</a></td></tr>
+        <tr><td style="padding:18px 32px 26px;font-size:12px;color:#9A847A;border-top:1px solid #F0E6E0">LUXVORA · Pratas e Semijoias · Sinop/MT · <a href="${site}" style="color:#9A847A">luxvora.com.br</a><br>Dúvidas? É só responder este e-mail.</td></tr>
       </table></td></tr></table></body></html>`;
     const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + chave, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: env('EMAIL_REMETENTE') || 'LUXVORA <nao-responda@luxvora.com.br>', to: [email], subject: 'Crie sua nova senha · LUXVORA', html, text: `Crie sua nova senha da LUXVORA: ${url}\nSe não foi você, ignore este e-mail.` }) });
+      body: JSON.stringify({ from: env('EMAIL_REMETENTE') || 'LUXVORA <nao-responda@luxvora.com.br>', reply_to: env('EMAIL_RESPOSTA') || 'luxvorapratasesemijoias@gmail.com', to: [email], subject: 'Crie sua nova senha · LUXVORA', html, text: `Crie sua nova senha da LUXVORA: ${url}\nSe não foi você, ignore este e-mail.` }) });
     if (!r.ok) { const t = await r.text().catch(() => ''); throw falha('Falha ao enviar o e-mail (' + r.status + '): ' + t.slice(0, 200), 502); }
     return { ok: true };
   },
