@@ -99,3 +99,11 @@ Registro.br → compra o domínio → Netlify → **Domain management → Add do
 - E-mail com a marca enviado pelo Resend (variável secreta `RESEND_API_KEY` na Netlify, só envio, só domínio luxvora.com.br).
 - 1.4.6: com a proteção contra enumeração de e-mails ligada, o Firebase responde "Unable to create the email action link" para e-mail sem conta; agora isso também é tratado como "sem conta" (resposta normal).
 - 1.4.7: e-mail de senha com "responder para" luxvorapratasesemijoias@gmail.com (trocável pela variável opcional `EMAIL_RESPOSTA` na Netlify) e rodapé "Dúvidas? É só responder este e-mail.". O remetente continua nao-responda@luxvora.com.br (variável opcional `EMAIL_REMETENTE`, só aceita endereço @luxvora.com.br).
+
+## Versão 1.5.0 — vitrine objetiva
+- A vitrine abre direto nos produtos: saiu a abertura grande com frase e as seções "Experiência" e "Presente" (as funções continuam no menu e no chat da Vora).
+- Barra de categorias no topo, fixa ao rolar (Todas, categorias com peças, Novidades, Promoções, Presentes): clicou, já aparecem as peças.
+- Catálogo com título da categoria e contagem de peças, botões "Filtrar" (gaveta com ocasião, estilo e preço) e "Ordenar por", e chips dos filtros ativos.
+- Botão "Comprar" visível em todo card (no celular também); peça com aro abre a escolha do aro.
+- Busca pela lupa do topo; grade de 2 colunas no celular; garantia exibida em meses.
+- Gestão (backoffice) sem alterações.

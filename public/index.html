@@ -384,13 +384,122 @@ input[type=range]{width:100%;accent-color:var(--acento)}
 .estrelas-in{display:flex;gap:6px;justify-content:center;margin:6px 0 14px}.estrelas-in button{font-size:38px;line-height:1;color:#e4dcd6;transition:.15s;min-width:44px;min-height:44px}.estrelas-in button.on{color:#C9A227;transform:scale(1.08)}
 .foto-in{display:block;border:1.5px dashed var(--linha);border-radius:14px;padding:16px;text-align:center;cursor:pointer;color:var(--suave)}
 .grid2 .full{grid-column:1/-1}.campo input.auto-ok{background:#f8f4f1}
+
+/* ===== v1.5 · vitrine objetiva ===== */
+.aviso{font-size:11px}.aviso .faixa{padding:7px 0}
+header.topo,header.topo.solido{background:linear-gradient(180deg,#86675A,#7E6155);backdrop-filter:none;box-shadow:0 1px 0 rgba(255,255,255,.06)}
+header.topo.rolou{box-shadow:0 12px 30px -16px rgba(70,40,30,.55)}
+.topo .container{height:66px}
+.topo .marca{height:46px;width:150px}
+.topo nav a{font-size:12px}
+.busca-topo{max-height:0;overflow:hidden;transition:max-height .35s cubic-bezier(.2,.7,.2,1);background:#6F5348}
+.busca-topo.on{max-height:70px}
+.busca-topo .container{display:flex;align-items:center;gap:10px;height:58px;color:#F1DFD3}
+.busca-topo input{flex:1;height:42px;border:0;outline:0;border-radius:24px;padding:0 18px;background:rgba(255,255,255,.12);color:#fff}
+.busca-topo input::placeholder{color:#E6CFC2}
+.busca-topo button{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff}
+.cats-bar{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;border-top:1px solid rgba(255,255,255,.08);padding:0 max(4vw,calc((100vw - 1240px)/2));scroll-snap-type:x proximity;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 16px,#000 calc(100% - 24px),transparent)}
+.cats-bar::-webkit-scrollbar{display:none}
+.cats-bar button{flex:none;scroll-snap-align:start;padding:13px 14px 12px;font-size:12.5px;letter-spacing:.16em;text-transform:uppercase;color:#F1DFD3;position:relative;white-space:nowrap;transition:color .2s}
+.cats-bar button::after{content:'';position:absolute;left:14px;right:14px;bottom:6px;height:1.5px;border-radius:2px;background:#F6E9E0;transform:scaleX(0);transition:transform .3s}
+.cats-bar button:hover{color:#fff}.cats-bar button.ativo{color:#fff}.cats-bar button.ativo::after{transform:scaleX(1)}
+.cats-bar button small{font-size:10px;opacity:.7;margin-left:5px;letter-spacing:0}
+.cats-bar .presente-c{color:#F6DCCB}
+/* hero compacto */
+.hero{min-height:0;margin-top:0;display:block}
+.hero .container{grid-template-columns:1.25fr .75fr;padding:58px 0 62px;gap:30px}
+.hero h1{font-size:clamp(40px,4.9vw,70px);line-height:1.02;margin:20px 0 16px}
+.hero p.sub{font-size:16.5px}
+.ctas{margin-top:26px}
+.hero-joia{max-width:330px;justify-self:center;width:100%}
+/* benefícios */
+.beneficios{background:#fff;border-bottom:1px solid var(--linha)}
+.beneficios .container{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;padding:16px 0}
+.bf{display:flex;align-items:center;gap:12px;color:var(--escura);padding:4px 6px}
+.bf svg{flex:none;color:var(--acento)}
+.bf b{display:block;font-weight:500;font-size:13.5px;color:var(--tinta)}
+.bf small{display:block;font-size:12px;color:var(--suave)}
+/* catálogo */
+.catalogo{padding:26px 0 70px}
+.cat-topo{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:18px}
+.cat-topo small{display:block;font-size:11.5px;letter-spacing:.3em;text-transform:uppercase;color:var(--acento);margin-bottom:6px;font-weight:500}
+.cat-topo h2{font-family:var(--serif);font-weight:400;font-size:clamp(32px,3.6vw,46px);line-height:1}
+.cat-topo #catQtd{color:var(--suave);font-size:14px;white-space:nowrap;padding-bottom:4px}
+.barra-cat{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--linha);border-bottom:1px solid var(--linha);margin-bottom:14px;background:#fff;border-radius:14px;border:1px solid var(--linha);overflow:hidden}
+.barra-cat>*{display:flex;align-items:center;justify-content:center;gap:10px;height:56px;font-size:14px;color:var(--tinta)}
+.bt-filtrar{border-right:1px solid var(--linha)!important;transition:background .2s}.bt-filtrar:hover{background:var(--clara)}
+.bt-filtrar i{font-style:normal;min-width:20px;height:20px;border-radius:10px;background:var(--acento);color:#fff;font-size:11px;display:none;place-items:center;padding:0 6px;font-weight:600}
+.bt-filtrar i.on{display:inline-grid}
+.ordenar{cursor:pointer;position:relative}
+.ordenar span{display:flex;flex-direction:column;line-height:1.15}
+.ordenar small{font-size:11.5px;color:var(--suave)}
+.ordenar select{border:0;background:none;font-weight:600;font-size:14px;color:var(--tinta);outline:0;padding:0;cursor:pointer;appearance:none;-webkit-appearance:none}
+.chips-ativos{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.chips-ativos:empty{display:none}
+.chips-ativos button{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px 0 14px;border-radius:20px;background:#fff;border:1px solid var(--linha);font-size:13px}
+.chips-ativos button::after{content:'×';font-size:17px;color:var(--acento);line-height:1}
+.chips-ativos .limpar{background:none;border:0;color:var(--acento);text-decoration:underline}.chips-ativos .limpar::after{content:none}
+.grade{grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:22px}
+.card{display:flex;flex-direction:column;box-shadow:0 1px 0 var(--linha),0 0 0 1px rgba(232,225,219,.6)}
+.card .info{display:flex;flex-direction:column;flex:1;padding:14px 16px 16px}
+.card h3{font-size:20px;margin:4px 0 8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card .preco b{font-size:19px;color:var(--escura);font-weight:600}
+.card .parc{margin-bottom:12px}
+.btn-comprar{margin-top:auto;width:100%;height:44px;border-radius:12px;font-size:12px;letter-spacing:.18em;position:relative;overflow:hidden}
+.btn-comprar::before{content:'';position:absolute;top:0;left:-70%;width:45%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.28),transparent);transform:skewX(-20deg);transition:.7s}
+.card:hover .btn-comprar::before{left:130%}
+.btn-comprar.ok{background:#5E8B6A}
+.add-rapido{display:none}
+.card.esgotado .btn-comprar{background:#fff;color:var(--escura);border:1px solid var(--linha)}
+.etq{align-items:flex-start}
+.busca-topo input::-webkit-search-cancel-button{display:none}
+/* gaveta de filtros */
+.f-grupo{padding:14px 0 18px;border-bottom:1px solid var(--linha)}.f-grupo:last-child{border:0}
+.f-grupo h4{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--suave);font-weight:500;margin-bottom:12px}
+.f-chips{display:flex;flex-wrap:wrap;gap:8px}
+.f-chips button{height:40px;padding:0 16px;border-radius:22px;border:1.5px solid var(--linha);font-size:14px;background:#fff;transition:.2s}
+.f-chips button:hover{border-color:#cdbfb8}
+.f-chips button.on{background:var(--escura);border-color:var(--escura);color:#fff}
+.f-pe{grid-template-columns:1fr 1.6fr}
+.exp-card{padding:26px 22px}.exp-card .ic{margin-bottom:16px}
+@media (max-width:980px){
+  .topo .container{display:grid;grid-template-columns:auto 1fr auto;height:60px;gap:6px}
+  .topo .marca{justify-self:center;width:128px;height:40px}
+  .so-desk{display:none!important}
+  .icones{gap:0}.icones button{width:40px;height:40px}
+  .hero .container{grid-template-columns:1fr;text-align:left;padding:34px 0 38px;gap:0}
+  .hero-joia{display:none}
+  .hero h1{font-size:clamp(34px,9vw,48px);margin:14px 0 10px}
+  .hero p.sub{margin:0;font-size:15px}.ctas{justify-content:flex-start;margin-top:20px;gap:10px}
+  .ctas .btn{height:46px;padding:0 20px;font-size:12px}
+  .beneficios .container{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;width:100%;padding:12px 4vw;gap:4px}
+  .beneficios .container::-webkit-scrollbar{display:none}
+  .bf{flex:none;scroll-snap-align:start;padding:4px 14px 4px 0;border-right:1px solid var(--linha);margin-right:10px}.bf:last-child{border:0}
+}
+@media (max-width:560px){
+  .catalogo{padding:26px 0 60px}
+  .cat-topo{margin-bottom:14px}.cat-topo small{font-size:10.5px;margin-bottom:4px}.cat-topo h2{font-size:30px}
+  .grade{grid-template-columns:1fr 1fr;gap:12px}
+  .card .info{padding:10px 11px 12px}
+  .card .cat-n{font-size:10px;letter-spacing:.14em}
+  .card h3{font-size:16.5px;margin:3px 0 6px}
+  .card .preco b{font-size:16.5px}.card .preco s{font-size:12.5px}
+  .card .parc{font-size:11.5px;margin-bottom:10px}
+  .btn-comprar{height:40px;font-size:11px;letter-spacing:.14em;border-radius:10px}
+  .coracao{width:34px;height:34px;top:8px;right:8px}
+  .etq{top:8px;left:8px}.etq span{font-size:9px;padding:5px 8px}
+  .barra-cat>*{height:52px;font-size:13.5px}
+  .g-filtros{top:auto;bottom:0;height:auto;max-height:86vh;width:100vw;border-radius:22px 22px 0 0;transform:translateY(105%)}
+  .g-filtros.on{transform:none}
+  .vora-btn{bottom:16px;right:14px;height:54px}.vora-av{width:40px;height:40px}
+  .wa-btn{right:20px;bottom:80px;width:44px;height:44px}
+}
 </style>
 </head>
 <body>
 
 <div class="aviso"><div class="faixa" id="avisoFaixa"></div></div>
 
-<header class="topo" id="topo">
+<header class="topo solido" id="topo">
   <div class="container">
     <button class="menu-btn icones" onclick="UI.menu(true)" aria-label="Menu"><svg width="22" height="22" fill="none" stroke="#fff" stroke-width="1.6"><path d="M3 7h16M3 12h16M3 17h10"/></svg></button>
     <a class="marca" href="#" data-logo="nome" data-tema="escuro" aria-label="Início"></a>
@@ -402,84 +511,39 @@ input[type=range]{width:100%;accent-color:var(--acento)}
       <a href="#" onclick="UI.verCertificado();return false">Certificado</a>
     </nav>
     <div class="icones">
-      <button onclick="UI.desejos()" aria-label="Lista de desejos"><svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10.5 18s-7-4.3-7-9.4A3.9 3.9 0 0 1 10.5 6a3.9 3.9 0 0 1 7 2.6c0 5.1-7 9.4-7 9.4z"/></svg><span class="badge" id="bDesejos"></span></button>
+      <button onclick="UI.buscar()" aria-label="Buscar" id="bBusca"><svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="9" r="6.2"/><path d="M14 14l5 5"/></svg></button>
+      <button onclick="UI.desejos()" aria-label="Lista de desejos" class="so-desk"><svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10.5 18s-7-4.3-7-9.4A3.9 3.9 0 0 1 10.5 6a3.9 3.9 0 0 1 7 2.6c0 5.1-7 9.4-7 9.4z"/></svg><span class="badge" id="bDesejos"></span></button>
       <button onclick="UI.conta()" aria-label="Minha conta" id="bConta"><svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10.5" cy="7" r="3.6"/><path d="M3.5 18.5c1.1-3.6 3.8-5.4 7-5.4s5.9 1.8 7 5.4"/></svg><span class="pt"></span></button>
-      <button onclick="UI.carrinho()" aria-label="Sacola"><svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 7h13l-1 11H5z"/><path d="M7.5 7a3 3 0 0 1 6 0"/></svg><span class="badge" id="bSacola"></span></button>
+      <button onclick="UI.carrinho()" aria-label="Sacola" id="bSac"><svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 7h13l-1 11H5z"/><path d="M7.5 7a3 3 0 0 1 6 0"/></svg><span class="badge" id="bSacola"></span></button>
     </div>
   </div>
+  <div class="busca-topo" id="buscaTopo"><div class="container"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6"/><path d="M13 13l4 4"/></svg><input id="fBusca" type="search" placeholder="O que você procura? Ex.: anel coração" autocomplete="off" enterkeyhint="search"><button onclick="UI.buscar(false)" aria-label="Fechar busca"><svg width="18" height="18" stroke="currentColor" stroke-width="1.6"><path d="M4 4l10 10M14 4L4 14"/></svg></button></div></div>
+  <div class="cats-bar" id="cats" role="navigation" aria-label="Categorias"></div>
 </header>
 
 <div class="menu-mob" id="menuMob">
   <button class="fechar" style="position:absolute;top:22px;right:22px;color:#fff" onclick="UI.menu(false)"><svg width="22" height="22" stroke="currentColor" stroke-width="1.6"><path d="M5 5l12 12M17 5L5 17"/></svg></button>
   <a href="#colecao" onclick="UI.menu(false)">Coleção</a>
   <button onclick="UI.menu(false);Vora.abrir('presente')">Presentes</button>
+  <button onclick="UI.menu(false);UI.desejos()">Lista de desejos</button>
+  <button onclick="UI.menu(false);UI.conta()">Minha conta</button>
   <button onclick="UI.menu(false);UI.medidor()">Medir meu aro</button>
   <button onclick="UI.menu(false);UI.agendar()">Consultora em casa</button>
   <button onclick="UI.menu(false);UI.acompanhar()">Acompanhar pedido</button>
   <button onclick="UI.menu(false);UI.verCertificado()">Verificar certificado</button>
 </div>
 
-<section class="hero" id="inicio">
-  <canvas id="brilhos"></canvas>
+<section id="colecao" class="catalogo">
   <div class="container">
-    <div class="revelar visivel">
-      <span class="selo"><i></i><span data-marca-slogan>Pratas e Semijoias</span></span>
-      <h1>Prata que<br>conta a <em>sua</em><br><span class="prata-txt">história.</span></h1>
-      <p class="sub"><span data-marca-frase>Brilho que conta a sua história</span>. Peças com certificado de autenticidade, retirada em Sinop ou uma consultora levando a coleção até você.</p>
-      <div class="ctas">
-        <a href="#colecao" class="btn btn-claro">Ver coleção</a>
-        <button class="btn btn-borda" onclick="Vora.abrir('presente')">✦ Encontrar o presente perfeito</button>
-      </div>
-    </div>
-    <div class="hero-joia">
-      <div class="aura"></div><div class="anel"></div><div class="anel b"></div>
-      <div class="logo-hero" data-logo="full" data-tema="escuro"></div>
-    </div>
-  </div>
-  <div class="rolar">Descubra</div>
-</section>
-
-<div class="fita"><div class="faixa" id="fitaFaixa"></div></div>
-
-<section id="colecao">
-  <div class="container">
-    <div class="titulo revelar"><small id="colecaoNome">Coleção Essencial</small><h2>Feitas para <em>brilhar</em> com você</h2><p>Escolha por categoria, ocasião ou estilo — ou peça ajuda para a Vora, nossa consultora virtual.</p></div>
-    <div class="cats revelar" id="cats"></div>
+    <div class="cat-topo" id="catTopo"><div><small id="colecaoNome">Coleção Essencial</small><h2 id="catTitulo">Todas as peças</h2></div><span id="catQtd"></span></div>
     <div id="listaCompartilhada"></div>
-    <div class="filtros revelar" id="barraFiltros">
-      <div class="busca"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6"/><path d="M13 13l4 4"/></svg><input id="fBusca" placeholder="Buscar peças, ex.: anel coração"></div>
-      <select id="fOcasiao"><option value="">Toda ocasião</option></select>
-      <select id="fEstilo"><option value="">Todo estilo</option></select>
-      <select id="fPreco"><option value="">Qualquer preço</option><option value="0-100">Até R$ 100</option><option value="100-200">R$ 100 a 200</option><option value="200-400">R$ 200 a 400</option><option value="400-99999">Acima de R$ 400</option></select>
-      <select id="fOrdem"><option value="destaque">Destaques</option><option value="novo">Novidades</option><option value="menor">Menor preço</option><option value="maior">Maior preço</option></select>
+    <div class="barra-cat" id="barraFiltros">
+      <button class="bt-filtrar" onclick="UI.filtros()"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4.5h14M5 9h8M7.5 13.5h3"/></svg>Filtrar<i id="nFiltros"></i></button>
+      <label class="ordenar"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 3v12M2.5 12.5L5 15l2.5-2.5M13 15V3M10.5 5.5L13 3l2.5 2.5"/></svg><span><small>Ordenar por</small><select id="fOrdem"><option value="destaque">Destaques</option><option value="novo">Novidades</option><option value="menor">Menor preço</option><option value="maior">Maior preço</option></select></span></label>
     </div>
+    <div class="chips-ativos" id="chipsAtivos"></div>
     <div class="grade" id="grade"></div>
     <div id="vazio"></div>
-  </div>
-</section>
-
-<section style="padding-top:0">
-  <div class="container">
-    <div class="titulo revelar"><small>Experiência</small><h2>Muito além de <em>uma joia</em></h2></div>
-    <div class="exp">
-      <div class="exp-card revelar" onclick="UI.agendar()"><div class="ic"><svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 11l9-7 9 7v10H4z"/><path d="M10 21v-6h6v6"/></svg></div><h4>Consultora em casa</h4><p>Receba seu pedido em casa ou agende um atendimento personalizado com uma consultora.</p><span class="lk">Agendar atendimento →</span></div>
-      <div class="exp-card revelar" onclick="UI.verCertificado()"><div class="ic"><svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13 3l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12.5l3 3 5-6"/></svg></div><h4>Certificado digital</h4><p>Cada peça vendida ganha um código único que comprova Prata 925, data da compra e garantia.</p><span class="lk">Verificar certificado →</span></div>
-      <div class="exp-card revelar" onclick="UI.medidor()"><div class="ic"><svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="13" cy="13" r="8"/><circle cx="13" cy="13" r="5"/><path d="M13 2v3M13 21v3M2 13h3M21 13h3"/></svg></div><h4>Medidor de aro</h4><p>Descubra o número do seu anel usando a tela do celular e um anel que você já tem.</p><span class="lk">Medir agora →</span></div>
-      <div class="exp-card revelar" onclick="Vora.abrir('pagamento')"><div class="ic"><svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="6" width="20" height="14" rx="3"/><path d="M3 11h20M7 16h4"/></svg></div><h4>Pix e cartão</h4><p id="expPag">Pix com aprovação na hora ou cartão parcelado, com pagamento 100% seguro pelo Mercado Pago.</p><span class="lk">Ver condições →</span></div>
-    </div>
-  </div>
-</section>
-
-<section style="padding-top:0">
-  <div class="container">
-    <div class="presente revelar">
-      <div>
-        <h2>Não sabe qual <em>presentear?</em></h2>
-        <p>Conte para a Vora para quem é, a ocasião e quanto quer investir. Ela escolhe as peças certas da nossa coleção em segundos.</p>
-        <button class="btn btn-escuro" onclick="Vora.abrir('presente')">✦ Conversar com a Vora</button>
-      </div>
-      <div class="bolhas"><span>💍 Para a namorada</span><span>🌷 Para a mãe</span><span>✨ Aniversário</span><span>🤍 Para mim</span><span>🎓 Formatura</span><span>👯 Para a amiga</span><span>💐 Casamento</span></div>
-    </div>
   </div>
 </section>
 
@@ -521,6 +585,13 @@ input[type=range]{width:100%;accent-color:var(--acento)}
 
 <div class="fundo" id="fundo" onclick="UI.fecharTudo()"></div>
 <aside class="gaveta" id="gSacola"><div class="cab"><h3>Sua sacola</h3><button class="fechar" onclick="UI.fecharTudo()"><svg width="18" height="18" stroke="currentColor" stroke-width="1.6"><path d="M4 4l10 10M14 4L4 14"/></svg></button></div><div class="corpo" id="sacolaCorpo"></div><div class="pe" id="sacolaPe"></div></aside>
+<aside class="gaveta g-filtros" id="gFiltros"><div class="cab"><h3>Filtrar</h3><button class="fechar" onclick="UI.fecharTudo()"><svg width="18" height="18" stroke="currentColor" stroke-width="1.6"><path d="M4 4l10 10M14 4L4 14"/></svg></button></div>
+  <div class="corpo">
+    <div class="f-grupo"><h4>Ocasião</h4><div class="f-chips" data-f="ocasiao"></div><select id="fOcasiao" hidden><option value="">Toda ocasião</option></select></div>
+    <div class="f-grupo"><h4>Estilo</h4><div class="f-chips" data-f="estilo"></div><select id="fEstilo" hidden><option value="">Todo estilo</option></select></div>
+    <div class="f-grupo"><h4>Preço</h4><div class="f-chips" data-f="preco"></div><select id="fPreco" hidden><option value="">Qualquer preço</option><option value="0-100">Até R$ 100</option><option value="100-200">R$ 100 a 200</option><option value="200-400">R$ 200 a 400</option><option value="400-99999">Acima de R$ 400</option></select></div>
+  </div>
+  <div class="pe f-pe"><button class="btn btn-linha" onclick="UI.limparFiltros()">Limpar</button><button class="btn btn-escuro" id="fVer" onclick="UI.fecharTudo()">Ver peças</button></div></aside>
 <aside class="gaveta" id="gDesejos"><div class="cab"><h3>Lista de desejos</h3><button class="fechar" onclick="UI.fecharTudo()"><svg width="18" height="18" stroke="currentColor" stroke-width="1.6"><path d="M4 4l10 10M14 4L4 14"/></svg></button></div><div class="corpo" id="desejosCorpo"></div><div class="pe" id="desejosPe"></div></aside>
 <div class="modal" id="modal"><div class="caixa" id="modalCaixa"></div></div>
 <div class="toast" id="toast"></div>

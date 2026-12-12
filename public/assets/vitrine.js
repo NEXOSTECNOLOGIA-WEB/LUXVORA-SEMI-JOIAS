@@ -36,16 +36,14 @@
     return `ou em até ${n}x no cartão`;
   };
 
+  const garantiaTxt = () => { const d = Number(cfg().regras.garantiaDias) || 0; return d >= 60 && d % 30 === 0 ? (d / 30) + ' meses' : d + ' dias'; };
   /* ---------- textos dinâmicos ---------- */
   function textos() {
     const m = cfg().marca;
-    const frases = [cfg().vitrine.aviso, 'Retirada em ' + (m.cidade || 'Sinop'), 'Consultora em casa', 'Pix com aprovação na hora', `Cartão em até ${(cfg().parcelamento || {}).max || 12}x`, `Garantia de ${cfg().regras.garantiaDias} dias`];
+    const frases = [cfg().vitrine.aviso, 'Retirada em ' + (m.cidade || 'Sinop'), 'Pix com aprovação na hora', `Cartão em até ${(cfg().parcelamento || {}).max || 12}x`, 'Garantia de ' + garantiaTxt()];
     const f = frases.map((t) => `<span>${esc(t)}</span>`).join('');
     $('#avisoFaixa').innerHTML = f + f;
-    const fita = ['Prata 925 legítima', 'Certificado de autenticidade', 'Feita para durar', 'Brilho diário', 'Presentes inesquecíveis'].map((t) => `<span>${t}</span>`).join('');
-    $('#fitaFaixa').innerHTML = fita + fita + fita;
     $('#colecaoNome').textContent = cfg().vitrine.colecaoDestaque || 'Coleção';
-    $('#expPag').textContent = `Pix com aprovação na hora ou cartão em até ${(cfg().parcelamento || {}).max || 12}x — as parcelas sem juros de cada compra aparecem no pagamento. 100% seguro pelo Mercado Pago.`;
     const wa = m.whatsapp ? LX.waLink(m.whatsapp, 'Olá! Vim pelo site da ' + m.nome + ' ✨') : '#';
     $('#waFlut').href = wa; $('#rodWa').href = wa; $('#waFlut').style.display = m.whatsapp ? '' : 'none';
     $('#rodInsta').href = m.instagram ? 'https://instagram.com/' + m.instagram.replace('@', '') : '#';
@@ -58,25 +56,50 @@
       ['Como descubro o tamanho do meu anel?', 'Use o nosso medidor de aro: você calibra a tela com um cartão e coloca um anel seu sobre o círculo. Em segundos aparece o número do aro.'],
       ['Como recebo meu pedido?', `Por enquanto atendemos ${m.cidade || 'Sinop'}: você pode retirar no horário agendado ou receber uma consultora em casa, que leva o seu pedido até você.`],
       ['Quais as formas de pagamento?', `Pix com aprovação imediata ou cartão de crédito em até ${(cfg().parcelamento || {}).max || 12}x. Na hora de pagar você vê em quantas vezes sai sem juros naquela compra (depende do valor) e o valor exato das parcelas com juros. Tudo processado pelo Mercado Pago — os dados do seu cartão não ficam salvos com a gente.`],
-      ['As peças têm garantia?', `Sim. Garantia de ${cfg().regras.garantiaDias} dias contra defeitos de fabricação, registrada no certificado digital da sua peça.`]
+      ['As peças têm garantia?', `Sim. Garantia de ${garantiaTxt()} contra defeitos de fabricação, registrada no certificado digital da sua peça.`]
     ];
     $('#faq').innerHTML = faq.map(([q, r]) => `<details><summary>${q}</summary><p>${r}</p></details>`).join('');
     const sOc = $('#fOcasiao'); if (sOc.options.length === 1) LX.OCASIOES.forEach((o) => sOc.add(new Option(o, o)));
     const sEs = $('#fEstilo'); if (sEs.options.length === 1) LX.ESTILOS.forEach((o) => sEs.add(new Option(o, o)));
+    renderChipsFiltro();
   }
 
   /* ---------- catálogo ---------- */
   function categoriasComProduto() { const set = new Set(LX.produtosAtivos().map((p) => p.categoria)); return cfg().categorias.filter((c) => set.has(c)); }
   function renderCats() {
     const cats = categoriasComProduto();
-    const lista = cats.length ? cats : cfg().categorias.slice(0, 6);
-    $('#cats').innerHTML = [['', 'Todas']].concat(lista.map((c) => [c, c])).map(([v, n]) => `<button class="cat ${filtro.cat === v ? 'ativo' : ''}" data-cat="${esc(v)}"><span class="bola">${LX.icone(v || 'default', 40)}</span><span>${esc(n)}</span></button>`).join('');
-    $$('#cats .cat').forEach((b) => b.onclick = () => { filtro.cat = b.dataset.cat; renderCats(); renderGrade(); });
+    const barra = $('#cats');
+    if (!LX.produtosAtivos().length) { barra.innerHTML = ''; barra.style.display = 'none'; return; }
+    barra.style.display = '';
+    const promo = LX.produtosAtivos().some((p) => LX.precoAtual(p) < Number(p.preco));
+    const itens = [['', 'Todas']].concat(cats.map((c) => [c, c]));
+    if (LX.produtosAtivos().some((p) => p.novidade)) itens.push(['@novidades', 'Novidades']);
+    if (promo) itens.push(['@promo', 'Promoções']);
+    barra.innerHTML = itens.map(([v, n]) => `<button class="${filtro.cat === v ? 'ativo' : ''}" data-cat="${esc(v)}">${esc(n)}</button>`).join('') + `<button class="presente-c" data-presente>✦ Presentes</button>`;
+    $$('#cats [data-cat]').forEach((b) => b.onclick = () => { filtro.cat = b.dataset.cat; renderCats(); renderGrade(); irParaColecao(); });
+    $('#cats [data-presente]').onclick = () => Vora.abrir('presente');
+    const at = $('#cats .ativo'); if (at) { const l = at.offsetLeft - barra.clientWidth / 2 + at.clientWidth / 2; barra.scrollTo({ left: Math.max(0, l), behavior: 'smooth' }); }
+  }
+  function irParaColecao() {
+    const alvo = $('#colecao'); const topo = $('#topo').getBoundingClientRect().height;
+    const y = alvo.getBoundingClientRect().top + scrollY - topo + 4;
+    if (Math.abs(scrollY - y) > 8) scrollTo({ top: y, behavior: 'smooth' });
+  }
+  const ROT_PRECO = { '0-100': 'Até R$ 100', '100-200': 'R$ 100 a 200', '200-400': 'R$ 200 a 400', '400-99999': 'Acima de R$ 400' };
+  function renderChipsFiltro() {
+    const op = { ocasiao: LX.OCASIOES.map((o) => [o, o]), estilo: LX.ESTILOS.map((o) => [o, o]), preco: Object.entries(ROT_PRECO) };
+    $$('.f-chips').forEach((box) => {
+      const k = box.dataset.f;
+      box.innerHTML = op[k].map(([v, n]) => `<button data-v="${esc(v)}" class="${filtro[k] === v ? 'on' : ''}">${esc(n)}</button>`).join('');
+      $$('button', box).forEach((b) => b.onclick = () => { filtro[k] = filtro[k] === b.dataset.v ? '' : b.dataset.v; const sel = $('#f' + k[0].toUpperCase() + k.slice(1)); if (sel) sel.value = filtro[k]; renderChipsFiltro(); renderGrade(); });
+    });
   }
   function filtrar() {
     let ps = LX.produtosAtivos();
     if (!cfg().vitrine.mostrarEsgotados) ps = ps.filter((p) => p.estoque > 0);
-    if (filtro.cat) ps = ps.filter((p) => p.categoria === filtro.cat);
+    if (filtro.cat === '@novidades') ps = ps.filter((p) => p.novidade);
+    else if (filtro.cat === '@promo') ps = ps.filter((p) => LX.precoAtual(p) < Number(p.preco));
+    else if (filtro.cat) ps = ps.filter((p) => p.categoria === filtro.cat);
     if (filtro.busca) { const t = LX.norm(filtro.busca).split(/\s+/); ps = ps.filter((p) => { const h = LX.norm([p.nome, p.categoria, p.descricao, (p.estilos || []).join(' '), (p.ocasioes || []).join(' ')].join(' ')); return t.every((x) => h.includes(x)); }); }
     if (filtro.ocasiao) ps = ps.filter((p) => (p.ocasioes || []).includes(filtro.ocasiao));
     if (filtro.estilo) ps = ps.filter((p) => (p.estilos || []).includes(filtro.estilo));
@@ -93,27 +116,40 @@
       <div class="foto"><img class="a" src="${LX.fotoProduto(p, 0)}" alt="${esc(p.nome)}" loading="lazy">${p.fotos && p.fotos[1] ? `<img class="b" src="${p.fotos[1]}" alt="" loading="lazy">` : ''}
         <div class="etq">${etq}</div>
         <button class="coracao ${desejos.includes(p.id) ? 'on' : ''}" data-desejo="${p.id}" aria-label="Favoritar">${ICO_CORACAO}</button>
-        ${esg ? '' : `<div class="add-rapido"><button class="btn" data-add="${p.id}">Adicionar à sacola</button></div>`}
       </div>
       <div class="info"><div class="cat-n">${esc(p.categoria)}</div><h3>${esc(p.nome)}</h3>
-        <div class="preco"><b>${brl(v)}</b>${promo ? `<s>${brl(p.preco)}</s>` : ''}</div><div class="parc">${parcelaTxt(v)}</div></div>
+        <div class="preco"><b>${brl(v)}</b>${promo ? `<s>${brl(p.preco)}</s>` : ''}</div><div class="parc">${parcelaTxt(v)}</div>
+        ${esg ? `<button class="btn btn-comprar">Avise-me</button>` : `<button class="btn btn-escuro btn-comprar" data-add="${p.id}">Comprar</button>`}</div>
     </article>`;
   }
   function ligarCards(raiz) {
     $$('.card', raiz).forEach((c) => c.onclick = (e) => {
       const d = e.target.closest('[data-desejo]'); const a = e.target.closest('[data-add]');
       if (d) { e.stopPropagation(); alternarDesejo(d.dataset.desejo); d.classList.toggle('on', desejos.includes(d.dataset.desejo)); return; }
-      if (a) { e.stopPropagation(); const p = LX.achar('produtos', a.dataset.add); if (p.tamanhos && p.tamanhos.length) return UI.produto(p.id); adicionar(p.id, 1, ''); return; }
+      if (a) { e.stopPropagation(); const p = LX.achar('produtos', a.dataset.add); if (p.tamanhos && p.tamanhos.length) return UI.produto(p.id);
+        if (adicionar(p.id, 1, '', true)) { a.classList.add('ok'); a.textContent = 'Na sacola ✓'; setTimeout(() => UI.carrinho(), 380); setTimeout(() => { a.classList.remove('ok'); a.textContent = 'Comprar'; }, 2200); }
+        return; }
       UI.produto(c.dataset.id);
     });
     observar();
   }
   function renderGrade() {
     const todos = LX.produtosAtivos();
-    if (!todos.length) { $('#grade').innerHTML = ''; $('#barraFiltros').style.display = 'none'; renderVazio(); return; }
-    $('#barraFiltros').style.display = ''; $('#vazio').innerHTML = '';
+    if (!todos.length) { $('#grade').innerHTML = ''; $('#barraFiltros').style.display = 'none'; $('#catTopo').style.display = 'none'; $('#chipsAtivos').innerHTML = ''; renderVazio(); return; }
+    $('#barraFiltros').style.display = ''; $('#catTopo').style.display = ''; $('#vazio').innerHTML = '';
     const ps = filtrar();
-    $('#grade').innerHTML = ps.length ? ps.map(cardHTML).join('') : `<div style="grid-column:1/-1;text-align:center;padding:60px;color:var(--suave)"><p class="serif" style="font-size:28px;color:var(--tinta)">Nenhuma peça com esses filtros</p><p style="margin:10px 0 20px">Tente outra combinação ou peça ajuda para a Vora.</p><button class="btn btn-escuro btn-sm" onclick="Vora.abrir('presente')">Falar com a Vora</button></div>`;
+    $('#catTitulo').textContent = filtro.cat === '@novidades' ? 'Novidades' : filtro.cat === '@promo' ? 'Promoções' : (filtro.cat || (filtro.busca ? 'Resultados da busca' : 'Todas as peças'));
+    $('#catQtd').textContent = ps.length + (ps.length === 1 ? ' peça' : ' peças');
+    const nF = ['ocasiao', 'estilo', 'preco'].filter((k) => filtro[k]).length; const iN = $('#nFiltros'); iN.textContent = nF || ''; iN.classList.toggle('on', nF > 0);
+    $('#fVer').textContent = ps.length ? `Ver ${ps.length} ${ps.length === 1 ? 'peça' : 'peças'}` : 'Nenhuma peça';
+    const ativos = [];
+    if (filtro.busca) ativos.push(['busca', '“' + filtro.busca + '”']);
+    if (filtro.ocasiao) ativos.push(['ocasiao', filtro.ocasiao]);
+    if (filtro.estilo) ativos.push(['estilo', filtro.estilo]);
+    if (filtro.preco) ativos.push(['preco', ROT_PRECO[filtro.preco] || filtro.preco]);
+    $('#chipsAtivos').innerHTML = ativos.map(([k, t]) => `<button data-k="${k}">${esc(t)}</button>`).join('') + (ativos.length > 1 ? '<button class="limpar" data-k="*">Limpar tudo</button>' : '');
+    $$('#chipsAtivos [data-k]').forEach((b) => b.onclick = () => { if (b.dataset.k === '*') return UI.limparFiltros(); filtro[b.dataset.k] = ''; if (b.dataset.k === 'busca') $('#fBusca').value = ''; else { const sel = $('#f' + b.dataset.k[0].toUpperCase() + b.dataset.k.slice(1)); if (sel) sel.value = ''; } renderChipsFiltro(); renderGrade(); });
+    $('#grade').innerHTML = ps.length ? ps.map(cardHTML).join('') : `<div style="grid-column:1/-1;text-align:center;padding:60px;color:var(--suave)"><p class="serif" style="font-size:28px;color:var(--tinta)">Nenhuma peça com esses filtros</p><p style="margin:10px 0 20px">Tente outra combinação ou peça ajuda para a Vora.</p><button class="btn btn-linha btn-sm" onclick="UI.limparFiltros()">Limpar filtros</button> <button class="btn btn-escuro btn-sm" onclick="Vora.abrir('presente')">Falar com a Vora</button></div>`;
     ligarCards($('#grade'));
   }
   function renderVazio() {
@@ -136,7 +172,7 @@
     const atual = ja ? ja.qtd : 0;
     if (atual + qtd > (p.estoque || 0)) { toast('Temos apenas ' + (p.estoque || 0) + ' unidade(s) dessa peça'); return false; }
     if (ja) ja.qtd += qtd; else sacola.push({ produtoId: id, qtd, tamanho });
-    salvarSacola(); toast('✦ ' + p.nome + ' foi para a sacola');
+    salvarSacola(); if (!abrir) toast('✦ ' + p.nome + ' foi para a sacola');
     const b = $('#bSacola'); b.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.5)' }, { transform: 'scale(1)' }], { duration: 400 });
     return true;
   }
@@ -396,7 +432,15 @@
   const UI = window.UI = {
     toast,
     menu(on) { $('#menuMob').classList.toggle('on', on); },
-    fecharTudo(silencioso) { ['#fundo', '#gSacola', '#gDesejos', '#modal'].forEach((s) => $(s).classList.remove('on')); document.body.style.overflow = ''; if (!silencioso) ck = null; },
+    filtros() { renderChipsFiltro(); abrirCamada($('#gFiltros')); },
+    limparFiltros() { Object.assign(filtro, { busca: '', ocasiao: '', estilo: '', preco: '' }); ['#fBusca', '#fOcasiao', '#fEstilo', '#fPreco'].forEach((s) => { const el = $(s); if (el) el.value = ''; }); renderChipsFiltro(); renderGrade(); },
+    buscar(on) {
+      const b = $('#buscaTopo'); const abrir = on === undefined ? !b.classList.contains('on') : on;
+      b.classList.toggle('on', abrir);
+      if (abrir) setTimeout(() => $('#fBusca').focus(), 120);
+      else if (filtro.busca) { filtro.busca = ''; $('#fBusca').value = ''; renderGrade(); }
+    },
+    fecharTudo(silencioso) { ['#fundo', '#gSacola', '#gDesejos', '#gFiltros', '#modal'].forEach((s) => $(s).classList.remove('on')); document.body.style.overflow = ''; if (!silencioso) ck = null; },
     carrinho() { renderSacola(); abrirCamada($('#gSacola')); },
     desejos() { renderDesejos(); abrirCamada($('#gDesejos')); },
     produto(id) {
@@ -414,7 +458,7 @@
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${esg ? '<button class="btn btn-escuro" disabled>Esgotado</button>' : `<div class="qtd" style="margin:0;height:52px"><button id="qM">−</button><span id="qN">1</span><button id="qP">+</button></div><button class="btn btn-escuro" style="flex:1" id="pAdd">Adicionar à sacola</button>`}
             <button class="coracao ${desejos.includes(p.id) ? 'on' : ''}" style="position:static;border:1px solid var(--linha);width:52px;height:52px" id="pDes">${ICO_CORACAO}</button></div>
           ${esg ? `<button class="btn btn-linha btn-sm" id="pAvise">Avise-me quando chegar</button>` : `<small style="color:var(--suave)">${p.estoque <= 2 ? '✦ Últimas ' + p.estoque + ' unidades' : 'Em estoque'}</small>`}
-          <div class="garantias"><div>📜 Certificado digital de autenticidade</div><div>🛡️ Garantia de ${cfg().regras.garantiaDias} dias</div><div>🚗 Retirada ou consultora em casa em ${esc(cfg().marca.cidade)}</div></div>
+          <div class="garantias"><div>📜 Certificado digital de autenticidade</div><div>🛡️ Garantia de ${garantiaTxt()}</div><div>🚗 Retirada ou consultora em casa em ${esc(cfg().marca.cidade)}</div></div>
           ${deposDe(p.id).length ? `<div class="depo-prod"><b style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--suave)">Quem comprou conta ${estrelasHTML(Math.round(mediaDe(p.id)))} <small>(${deposDe(p.id).length})</small></b>${deposDe(p.id).slice(0, 3).map(depoHTML).join('')}</div>` : ''}
         </div></div>`);
       $$('[data-f]', c).forEach((im) => im.onclick = () => { $('#fotoPrinc', c).src = fotos[im.dataset.f]; $$('[data-f]', c).forEach((x) => x.classList.remove('on')); im.classList.add('on'); });
@@ -906,9 +950,11 @@
       if (ps.length) { $('#listaCompartilhada').innerHTML = `<div class="lista-comp revelar"><div><small style="letter-spacing:.2em;text-transform:uppercase;color:var(--acento);font-size:11px">🎁 Dica de presente</small><h3>${esc(de)} adoraria ganhar uma destas</h3></div><button class="btn btn-escuro btn-sm" onclick="document.getElementById('listaCompartilhada').innerHTML=''">Ver coleção completa</button></div><div class="grade" style="margin-bottom:40px">${ps.map(cardHTML).join('')}</div>`; ligarCards($('#listaCompartilhada')); setTimeout(() => $('#colecao').scrollIntoView(), 300); }
     }
   }
-  addEventListener('scroll', () => $('#topo').classList.toggle('solido', scrollY > 40), { passive: true });
+  addEventListener('scroll', () => $('#topo').classList.toggle('rolou', scrollY > 10), { passive: true });
   addEventListener('keydown', (e) => { if (e.key === 'Escape') { UI.fecharTudo(); Vora.fechar(); } });
-  $('#fBusca').oninput = (e) => { filtro.busca = e.target.value; renderGrade(); };
+  let tBusca = 0;
+  $('#fBusca').oninput = (e) => { filtro.busca = e.target.value; clearTimeout(tBusca); tBusca = setTimeout(() => { renderGrade(); if (filtro.busca) irParaColecao(); }, 180); };
+  $('#fBusca').onkeydown = (e) => { if (e.key === 'Enter') { e.target.blur(); irParaColecao(); } };
   ['Ocasiao', 'Estilo', 'Preco', 'Ordem'].forEach((k) => { $('#f' + k).onchange = (e) => { filtro[k.toLowerCase()] = e.target.value; renderGrade(); }; });
   LX.aoMudar((externo) => {
     if (!externo) return;
