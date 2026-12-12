@@ -26,6 +26,7 @@
   }
   function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2600); }
   const cfg = () => LX.config;
+  const foneOk = (f) => (window.Mascaras ? Mascaras.foneValido(f) : LX.soDigitos(f).length >= 10);
   const NV = () => !!(window.Nuvem && Nuvem.ativa);
   const cartaoMP = () => NV() && !!Nuvem.mpPublicKey && !!window.MercadoPago;
   // a vitrine não promete "sem juros": isso depende de cada compra e é mostrado no pagamento
@@ -269,7 +270,7 @@
       $('#ckProx').onclick = () => {
         const d = { nome: $('#ckNome').value.trim(), whatsapp: $('#ckFone').value.trim(), email: $('#ckEmail').value.trim(), aniversario: $('#ckNiver').value, consentimento: $('#ckLgpd').checked };
         if (d.nome.length < 3) return erro('Informe seu nome.');
-        if (LX.soDigitos(d.whatsapp).length < 10) return erro('Informe um WhatsApp válido com DDD.');
+        if (!foneOk(d.whatsapp)) return erro('Informe o WhatsApp com DDD, ex.: (66) 99999-9999.');
         if ((d.email || NV()) && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) return erro(NV() ? 'Informe um e-mail válido para receber o comprovante.' : 'E-mail inválido.');
         if (!d.consentimento) return erro('É preciso autorizar o uso dos dados para processar o pedido.');
         ck.dados = d; ls.set('luxvora_nome', d.nome.split(' ')[0]); ls.set('luxvora_cliente', { nome: d.nome, whatsapp: d.whatsapp, email: d.email });
@@ -548,7 +549,7 @@
       const campos = (d, novo) => `<div class="grid2">${cPessoais(d)}${cEndereco(d)}</div>${cExtras(d, novo)}`;
       const v = (sel, k, f) => { const e = $(sel); return e ? (f ? f(e) : e.value.trim()) : (pf[k] != null ? pf[k] : ''); };
       const ler = () => ({ nome: v('#cNome', 'nome'), whatsapp: v('#cFone', 'whatsapp'), aniversario: v('#cNiver', 'aniversario'), aro: v('#cAro', 'aro'), cep: v('#cCep', 'cep'), bairro: v('#cBairro', 'bairro'), endereco: v('#cEnd', 'endereco'), numero: v('#cNum', 'numero'), complemento: v('#cComp', 'complemento'), cpf: v('#cCpf', 'cpf'), marketing: v('#cMkt', 'marketing', (e) => e.checked) === true, consentimento: $('#cLgpd') ? $('#cLgpd').checked : true });
-      const validar = (d) => { if (d.nome.length < 3) return 'Informe seu nome completo.'; if (LX.soDigitos(d.whatsapp).length < 10) return 'Informe um WhatsApp com DDD.'; if (d.cpf && LX.soDigitos(d.cpf).length !== 11) return 'CPF com 11 números (ou deixe em branco).'; if (d.endereco && !d.numero) return 'Informe o número da casa ou do prédio.'; if (!d.consentimento) return 'É preciso aceitar a política de privacidade.'; return ''; };
+      const validar = (d) => { if (d.nome.length < 3) return 'Informe seu nome completo.'; if (!foneOk(d.whatsapp)) return 'Informe o WhatsApp com DDD, ex.: (66) 99999-9999.'; if (d.cpf && LX.soDigitos(d.cpf).length !== 11) return 'CPF com 11 números (ou deixe em branco).'; if (d.endereco && !d.numero) return 'Informe o número da casa ou do prédio.'; if (!d.consentimento) return 'É preciso aceitar a política de privacidade.'; return ''; };
       const fim = () => { const f = UI._depoisConta; UI._depoisConta = null; if (f) f(); else UI.fecharTudo(); };
       const MENU_C = [['dados', 'Dados pessoais'], ['endereco', 'Endereço'], ['pedidos', 'Pedidos']];
       const casca = (on, corpo) => `<div class="conta-topo"><h3>Minha conta</h3><p class="sub">Olá, ${esc((pf.nome || '').split(' ')[0] || 'cliente')} · ${esc(pf.email || Nuvem.conta.email())}</p></div>

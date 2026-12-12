@@ -90,11 +90,12 @@
   G.gaveta = (titulo, html, aoAbrir) => { const g = $('#gaveta'); g.innerHTML = `<div class="jc"><h3 style="font-size:17px">${titulo}</h3><button class="icbtn" onclick="G.fecharGaveta()">${G.ico('x')}</button></div><div class="jb">${html}</div>`; g.classList.add('on'); if (aoAbrir) aoAbrir(g); return g; };
   G.fecharGaveta = () => { limparId(); const on = $('#gaveta').classList.contains('on'); $('#gaveta').classList.remove('on'); if (on && G.aplicarPendente) G.aplicarPendente(); };
   G.lerForm = (el) => {
+    if (window.Mascaras) Mascaras.conferir(el);
     const o = {};
     $$('[name]', el).forEach((i) => {
       if (i.type === 'checkbox') { if (i.dataset.multi !== undefined) { o[i.name] = o[i.name] || []; if (i.checked) o[i.name].push(i.value); } else o[i.name] = i.checked; }
       else if (i.type === 'radio') { if (i.checked) o[i.name] = i.value; }
-      else if (i.type === 'number') o[i.name] = i.value === '' ? '' : Number(i.value);
+      else if (i.type === 'number' || i.dataset.mascara === 'moeda') o[i.name] = i.value === '' ? '' : Number(i.value);
       else o[i.name] = i.value.trim();
     });
     return o;

@@ -107,3 +107,10 @@ Registro.br → compra o domínio → Netlify → **Domain management → Add do
 - Botão "Comprar" visível em todo card (no celular também); peça com aro abre a escolha do aro.
 - Busca pela lupa do topo; grade de 2 colunas no celular; garantia exibida em meses.
 - Gestão (backoffice) sem alterações.
+
+## Versão 1.5.1 — digitação padronizada
+- Telefone/WhatsApp sempre com DDD e já formatado: (66) 99999-9999. Sem DDD o sistema não deixa salvar (gestão) nem finalizar pedido (vitrine).
+- Valores em reais formatados enquanto digita (R$ 1.234,56): preços, custos, frete, descontos, caixa, metas, custos fiscais etc. As contas continuam iguais.
+- CPF/CNPJ (000.000.000-00 / 00.000.000/0000-00) e CEP (00000-000) com máscara.
+- Campos de porcentagem e o valor do cupom (que pode ser % ou R$) ficam sem máscara de reais.
+- Novo arquivo: public/assets/mascaras.js (carregado na vitrine e na gestão).
